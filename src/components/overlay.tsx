@@ -1,0 +1,38 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { X } from "lucide-react";
+export function Overlay({
+  title,
+  children,
+  close,
+}: {
+  title: string;
+  children: ReactNode;
+  close: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      aria-label={title}
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <section>
+        <div className="row">
+          <h2>{title}</h2>
+          <button className="icon" aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </section>
+    </dialog>
+  );
+}
