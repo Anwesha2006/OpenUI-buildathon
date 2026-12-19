@@ -174,8 +174,7 @@ it("sanitizes database error diagnostics without leaking credentials", () => {
     name: "PostgresError",
     code: "42P01",
     severity: "ERROR",
-    message:
-      'relation "sr_profiles" does not exist at [REDACTED_DATABASE_URL]',
+    message: 'relation "sr_profiles" does not exist at [REDACTED_DATABASE_URL]',
     detail: "password=[REDACTED]",
     table: "sr_profiles",
   });
@@ -191,4 +190,6 @@ it("falls back to a validated OpenUI Lang layout if both live generations fail",
   expect(output).toContain('"hasUI":true');
   expect(output).toContain("ConsoleStack");
   expect(output).not.toContain('"error":');
+  const resumed = await (await consoleStream(owner, s.id, request(1))).text();
+  expect(resumed).toContain('"fallback":true');
 });

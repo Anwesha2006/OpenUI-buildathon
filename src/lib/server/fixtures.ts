@@ -201,6 +201,11 @@ export function fixture(theme: Setup["theme"]): CaseData {
       },
       { kind: "deduction", prompt: config.last, count: 2, options: choices },
     ],
+    markers: science
+      ? ["1979", "1989"]
+      : theme === "Lost Places"
+        ? ["moai", "Tahiti"]
+        : ["Rashid", "granodiorite"],
     keys: [config.keys, config.support],
     answer: choices.find((o) => o.label === config.answers[0])!.id,
     hints: [config.hints[0], config.hints[1]],

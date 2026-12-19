@@ -129,3 +129,75 @@ it("applies time bonuses only for remaining server time and floors the score at 
   s.wrong = 40;
   expect(score(s, 200)).toBe(0);
 });
+
+describe.each(themes)("Guided leads for %s", (theme) => {
+  it("keeps the missing record private until the carrier is verified", () => {
+    const d = fixture(theme);
+    const s = newGame(
+      {
+        mode: "practice",
+        theme,
+        difficulty: "relaxed",
+        requestId: crypto.randomUUID(),
+        lead: "carrier",
+      },
+      d,
+    );
+    const [first, hidden] = d.keys[1];
+    const stage = view(s).game!;
+    expect(stage.files.some((f) => f.id === hidden)).toBe(false);
+    s.ui[0] = validateUI(savedLayout(stage), stage);
+    send(s, { action: "START" });
+    expect(() => send(s, { action: "OPEN_EVIDENCE", id: hidden })).toThrow();
+    const submit = {
+      action: "SUBMIT_PUZZLE" as const,
+      stage: 0,
+      selection: [],
+      code: s.data!.keys[0][0],
+    };
+    send(s, submit);
+    expect(s.stage).toBe(0);
+    send(s, { action: "OPEN_EVIDENCE", id: first });
+    send(s, { ...submit, code: "000" });
+    expect(view(s).game!.files).toHaveLength(d.files.length - 1);
+    send(s, submit);
+    expect(view(s).game!.files).toEqual(d.files);
+    expect(s.draft?.selection).toEqual([first]);
+    expect(s.stage).toBe(1);
+  });
+  it("rejects a mismatched pair and carries only verified links forward", () => {
+    const d = fixture(theme);
+    const s = newGame(
+      {
+        mode: "practice",
+        theme,
+        difficulty: "relaxed",
+        requestId: crypto.randomUUID(),
+        lead: "records",
+      },
+      d,
+    );
+    const stage = view(s).game!;
+    s.ui[0] = validateUI(savedLayout(stage), stage);
+    send(s, { action: "START" });
+    const submit = {
+      action: "SUBMIT_PUZZLE" as const,
+      stage: 0,
+      selection: d.keys[1],
+    };
+    expect(() => send(s, submit)).toThrow();
+    for (const f of d.files) send(s, { action: "OPEN_EVIDENCE", id: f.id });
+    send(s, {
+      ...submit,
+      selection: [
+        d.keys[1][0],
+        d.files.find((f) => !d.keys[1].includes(f.id))!.id,
+      ],
+    });
+    expect(s.feedback).toContain(d.markers![1]);
+    expect(s.links).toBeUndefined();
+    send(s, submit);
+    expect(s.links).toEqual([d.keys[1]]);
+    expect(s.draft?.selection).toEqual(d.keys[1]);
+  });
+});

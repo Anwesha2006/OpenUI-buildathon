@@ -11,6 +11,7 @@ export const creation = z.strictObject({
   chapter: z.int().min(0).max(8).optional(),
   drill: z.int().min(0).max(9).optional(),
   requestId: z.uuid(),
+  lead: z.enum(["carrier","records"]).optional(),
   replay: z.uuid().optional(),
 });
 export type Setup = z.infer<typeof creation>;
@@ -98,6 +99,7 @@ export type View = Pick<Setup, "theme" | "difficulty" | "mode"> & {
   game?: Stage;
   phase: string;
   feedback: string;
+  lead?: Setup["lead"];
   hasUI: boolean;
   fallback?: boolean;
   trace?: string;

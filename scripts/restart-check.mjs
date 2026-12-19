@@ -30,6 +30,8 @@ try {
       console.log("Same session, expiry and hint verified after restart.");
       break;
     } catch (e) {
+      // Embedded PostgreSQL may still be starting after the socket reopens.
+      if (down && e.name === "TimeoutError") continue;
       if (
         !String(e).includes("ECONNREFUSED") &&
         !String(e).includes("ECONNRESET") &&

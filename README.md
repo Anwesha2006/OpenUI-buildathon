@@ -2,6 +2,44 @@
 
 An original investigative adventure about the disappearance of Lowwater. [Implementation report, configuration and deployment](docs/agency.md).
 
+## Follow the 02:17 transmission
+
+Choose **Guided demo**, then pick a lead. The choice is immediate. Allow about a minute for play, plus variable provider latency. No account is required. The relay labels authored, generated and fallback boards. **Show source** reveals the actual program behind the controls.
+
+| Trace the carrier | Cross-check records |
+| --- | --- |
+| Inspect a surviving excerpt. Add its letter count to the base frequency and lock the receiver to release a missing file. | Inspect two records and connect the matching phrases. A verified link attaches both records to the transmission. |
+| ![Saved carrier path](docs/carrier.gif) | ![Saved archive path](docs/records.gif) |
+
+These GIFs sequence screenshots from real Chrome practice runs with edited timing. [Live Monid and OpenUI capture](docs/trace-live.png) · [Before and after, test results and deployment blockers](docs/refinement.md).
+
+## Adaptive Investigation Engine
+
+```mermaid
+flowchart TD
+    A[Player chooses a lead] --> B[Next.js mission route]
+    B --> C[Monid discovery and bounded web search]
+    C --> D[Normalize sources and validate model excerpts]
+    B --> E[Saved practice records]
+    D --> F[Private case and proof pair]
+    E --> F
+    F --> G{Selected lead}
+    G -->|Carrier| H[SignalAnalyzer with one record withheld]
+    G -->|Archive| I[EvidenceGraph with inspection locks]
+    H --> J[Public stage and allowed OpenUI grammar]
+    I --> J
+    J --> K[Live Gateway stream or authored layout]
+    K --> L[Statement checks and OpenUI Renderer]
+    L --> M[Validated Relay action]
+    M --> N[(PostgreSQL session and receipts)]
+    N --> O[Release file or attach verified link]
+    O --> P[DeductionPuzzle and final transmission]
+```
+
+The server selects the legal instrument and evidence set. In live play the model composes the workspace, evidence order, status placement and puzzle presentation. The renderer emits typed actions. Only the server can award a link, unlock a record or score a transmission. Inspecting an excerpt, tuning a frequency and drawing a link all change persisted state. No free-text answer or model judgment can complete a stage. The two guided paths converge on the same source-backed answer with different evidence and debriefs. Full independent missions and the authored Lowwater campaign retain their own progression.
+
+The lead, accepted layouts and fallback flags live in the existing JSONB session. Action receipts prevent duplicate submissions. Profiles, rewards and campaign decisions use separate relational tables. Provider reservations use durable counters, and a short-lived source cache avoids repeat searches. See [the migrations](migrations) and [account deployment guide](docs/agency.md).
+
 ## Quick preview
 
 With Node 22.20+ and npm installed, run `npm ci`, `npm run build` and `npm run preview`. Open [the local game](http://127.0.0.1:3217). Preview uses its own local PostgreSQL files, has no outgoing paid requests and supports local email/password accounts. Use a unique test password. For live investigations and deployment see the guide below.
@@ -38,16 +76,16 @@ Keep secrets out of public variables, logs and commits. Use server-side settings
 | --- | --- |
 | MONID_API_KEY | Workspace key from [Monid](https://app.monid.ai/access/api-keys) |
 | OPENUI_API_KEY | Key for the [OpenUI Gateway](https://www.openui.com/docs/gateway/api/chat-completions) |
-| OPENUI_MODEL | Exact enabled Gateway model identifier with chat completion and streaming support. Both requests use this model. The documentation shows `openai/gpt-6.2-sol`. Check availability, token limits and pricing for your account. |
+| OPENUI_MODEL | Exact enabled Gateway model identifier with chat completion and streaming support. Compilation and stage generation use this model. The documentation shows `openai/gpt-6.2-sol`. Check availability, token limits and pricing for your account. |
 | LIVE_MODE_ENABLED | Set to `true` to allow paid generation |
 | MONID_MAX_ESTIMATED_COST_USD | Default 0.10 per mission |
 | MONID_DAILY_BUDGET_USD | Default 1.00 per UTC day across owners |
 
 Choose **Start live mission**. The server discovers a public web search tool, checks for cached evidence, and on a miss inspects its current schema and price, reserves funds, submits one bounded search, and checks the provider status and evidence. A queued run is polled by ID. Search results are restricted to HTTPS on selected public publishers. Two source records at minimum must support generation. Source timestamps refer to retrieval, not publication.
 
-The [Monid pipeline](https://docs.monid.ai/api/overview.html) uses a constrained set of provider paths. Update the allowlist and normalization tests if the catalogue changes. A single run per case, ten normalized records, a 1.5 MB response cap, and conservative reservations limit exposure. A supported count field is mandatory for per-result billing. Actual USD charges reconcile reservations where reported. Uncertain calls keep their reservation. The limits cover **Monid only**. Set a separate spend limit at the model provider. Live creation allows six cases per hour per owner and IP bucket. The Vercel trusted forwarding header supplies the IP bucket. Local installations share a bucket. Practice has a separate limit of 100 starts per hour.
+The [Monid pipeline](https://docs.monid.ai/api/overview.html) uses a constrained set of provider paths. Update the allowlist and normalization tests if the catalogue changes. A single run per case, ten normalized records, a 1.5 MB response cap, and conservative reservations limit exposure. A supported count field is mandatory for per-result billing. Actual USD charges reconcile reservations where reported. Uncertain calls keep their reservation. The limits cover **Monid only**. Set a separate spend limit at the model provider. Live creation allows six cases per hour per owner and IP bucket, with a shared daily cap set by LIVE_DAILY_MISSION_CAP (default 50). The Vercel trusted forwarding header supplies the IP bucket. Local installations share a bucket. Practice has a separate limit of 100 starts per hour.
 
-The private compiler requests JSON through the OpenAI-compatible Gateway at `https://api.thesys.dev/v1`. The server checks exact excerpts, source IDs, distinct alternatives, years or matching phrases, and supporting records before exposing the puzzle. This is structural grounding. Human review still matters for ambiguity, source quality and interpretation. The second model call receives public clues, the active stage and the generated [OpenUI library specification](https://www.openui.com/docs/build-agents/ui-generation). The model arranges files, selects a puzzle layout and places status feedback within the allowed component grammar. The response reaches the actual Renderer in complete statement increments over NDJSON. Server-side SDK parsing validates the full graph before actions unlock. Invalid output has at most one correction per generation. Development diagnostics appear below the game. The optional remote development inspector is disabled so local controls receive clicks.
+The private compiler requests JSON through the OpenAI-compatible Gateway at `https://api.thesys.dev/v1`. The server checks exact excerpts, source IDs, distinct alternatives, years or matching phrases, and supporting records before exposing the puzzle. This is structural grounding. Human review still matters for ambiguity, source quality and interpretation. Each stage composition request receives public clues, the active stage and the generated [OpenUI library specification](https://www.openui.com/docs/build-agents/ui-generation). The model arranges files, selects a puzzle layout and places status feedback within the allowed component grammar. The response reaches the actual Renderer in complete statement increments over NDJSON. Server-side SDK parsing validates the full graph before actions unlock. Invalid output has at most one correction per generation. Development diagnostics appear below the game. The optional remote development inspector is disabled so local controls receive clicks.
 
 ## Persistence and rules
 

@@ -17,6 +17,7 @@ export type CaseData = {
   sources: Source[];
   puzzles: Stage["puzzle"][];
   keys: string[][];
+  markers?: string[];
   finding?: string;
   chapter?: number;
   cycle?: number;
@@ -41,7 +42,7 @@ export type Job = {
   actual?: number;
   day?: string;
 };
-export type Session = Pick<Setup, "mode" | "theme" | "difficulty"> & {
+export type Session = Pick<Setup, "mode" | "theme" | "difficulty" | "lead"> & {
   id: string;
   revision: number;
   stage: number;
@@ -49,6 +50,7 @@ export type Session = Pick<Setup, "mode" | "theme" | "difficulty"> & {
   decision?: string;
   ending?: string;
   award?: Report["award"];
+  fallbackStages?: number[];
   cached?: boolean;
   draft?: View["draft"];
   status: Status;
@@ -78,12 +80,72 @@ export function shuffle<T>(a: T[]) {
   }
   return b;
 }
+// Both leads use the same grounded proof pair. Only the receiver loses a file.
+export function guidedCase(
+  d: CaseData,
+  lead: NonNullable<Setup["lead"]>,
+): CaseData {
+  const [first, second] = d.markers!;
+  const record = d.files.find((f) => f.id === d.keys[1][0])!;
+  const carrier = lead === "carrier";
+  const base = randomInt(312, 390);
+  const frequency = base + (record.summary.match(/[a-z]/gi)?.length ?? 0);
+  return {
+    ...d,
+    puzzles: [
+      carrier
+        ? {
+            kind: "tune",
+            count: 0,
+            size: 3,
+            options: [],
+            prompt:
+              "A file is missing. Inspect the record containing “" +
+              first +
+              "” to recover it.",
+            legend:
+              "Set the carrier to " +
+              base +
+              " kHz plus the A–Z count printed in that record.",
+          }
+        : {
+            kind: "graph",
+            count: 2,
+            options: d.files.map(({ id, title }) => ({ id, label: title })),
+            prompt:
+              "Two records survived the cut. Link the files containing “" +
+              first +
+              "” and “" +
+              second +
+              "”.",
+          },
+      d.puzzles[1],
+    ],
+    keys: [carrier ? [String(frequency)] : d.keys[1], d.keys[1]],
+    hints: [
+      carrier
+        ? "Read the telemetry under " +
+          record.title +
+          ". Add that number to " +
+          base +
+          "."
+        : "Find one phrase per file. Open both before linking them.",
+      d.hints[1],
+    ],
+  };
+}
+function availableFiles(s: Session, d: CaseData) {
+  return s.lead === "carrier" && s.stage === 0
+    ? d.files.filter((f) => f.id !== d.keys[1][1])
+    : d.files;
+}
 export function newGame(
-  { theme, mode, difficulty }: Setup,
+  { theme, mode, difficulty, lead, replay }: Setup,
   data?: CaseData,
 ): Session {
   return {
     theme,
+    lead,
     mode,
     difficulty,
     id: randomUUID(),
@@ -100,7 +162,7 @@ export function newGame(
     score: null,
     feedback: "",
     submitted: [],
-    data,
+    data: data && lead && !replay ? guidedCase(data, lead) : data,
     ui: [],
     phase: data ? "console" : "discover",
     attempts: Array(12).fill(0),
@@ -157,6 +219,8 @@ export function view(s: Session, now = Date.now()): View {
     drill: d?.drill,
     links: s.links ?? [],
     draft: s.draft,
+    lead: s.lead,
+    fallback: s.fallbackStages?.includes(stage),
     cached: s.cached,
     elapsed:
       s.started === null
@@ -167,14 +231,14 @@ export function view(s: Session, now = Date.now()): View {
       ? {
           title: d.title,
           brief: d.brief,
-          files: d.files,
+          files: availableFiles(s, d),
           puzzle: d.puzzles[stage],
         }
       : undefined,
     hasUI: !!s.ui[stage],
     trace:
-      process.env.NODE_ENV === "development" && s.job?.runId
-        ? s.job.provider + " / " + s.job.runId
+      s.job?.sources && s.job.runId
+        ? s.job.provider + s.job.endpoint + " · " + s.job.runId
         : undefined,
   };
 }
@@ -197,7 +261,10 @@ export function report(s: Session): Report {
     reason: d.reason,
     sources: d.sources,
     chain:
-      d.chapter !== undefined || d.drill !== undefined || d.puzzles.length > 2
+      s.lead ||
+      d.chapter !== undefined ||
+      d.drill !== undefined ||
+      d.puzzles.length > 2
         ? d.puzzles
             .slice(0, s.stage + (s.status === "won" ? 1 : 0))
             .map((p) => p.kind)
@@ -261,7 +328,7 @@ export function apply(s: Session, c: Command, now: number) {
     );
     const d = s.data;
     if (p.action === "OPEN_EVIDENCE" || p.action === "PIN_EVIDENCE") {
-      check(d.files.some((f) => f.id === p.id));
+      check(availableFiles(s, d).some((f) => f.id === p.id));
       const list = p.action === "OPEN_EVIDENCE" ? s.opened : s.pinned;
       if (list.includes(p.id)) return;
       list.push(p.id);
@@ -298,6 +365,21 @@ export function apply(s: Session, c: Command, now: number) {
             ids.every((id) => s.opened.includes(id)),
             "Inspect both files first.",
           );
+        if (
+          s.lead === "carrier" &&
+          q.kind === "tune" &&
+          !s.opened.includes(d.keys[1][0])
+        ) {
+          s.feedback =
+            "Inspect the matching record in Evidence before locking the carrier.";
+          s.revision++;
+          return;
+        }
+        if (final && s.lead)
+          check(
+            ids.every((id) => s.opened.includes(id)),
+            "Inspect the attached files before transmitting.",
+          );
         if (final) s.submitted = ids;
         const order = ["sort", "sequence", "route"].includes(q.kind);
         const matches = input
@@ -320,6 +402,13 @@ export function apply(s: Session, c: Command, now: number) {
               "These files don’t all fit the brief. Compare their details.",
             decision: "Review your choice.",
           }[q.kind];
+          if (s.lead === "records" && q.kind === "graph") {
+            const missing = d.markers!.filter((_, i) => !ids.includes(key[i]));
+            s.feedback =
+              "Link rejected · No match for " +
+              missing.map((word) => "“" + word + "”").join(" or ") +
+              ".";
+          }
         } else {
           delete s.draft;
           if (q.kind === "graph") (s.links ??= []).push(ids);
@@ -334,6 +423,22 @@ export function apply(s: Session, c: Command, now: number) {
               q.kind === "graph"
                 ? "Evidence link confirmed"
                 : "Reconstruction verified";
+            if (s.lead) {
+              const carrier = s.lead === "carrier";
+              const recovered = d.files.find((f) => f.id === d.keys[1][1])!;
+              s.draft = { selection: carrier ? [d.keys[1][0]] : ids };
+              s.feedback = carrier
+                ? "Carrier locked · Recovered " +
+                  recovered.title +
+                  ". Inspect it and attach it to your transmission."
+                : "Evidence link confirmed · Both records attached. Identify the target.";
+              s.decision = carrier
+                ? "Carrier trace · " + p.code + " kHz"
+                : "Archive trace · Two records linked";
+              s.ending = carrier
+                ? "The missing record is back on the tape."
+                : "The archive now carries both signatures.";
+            }
             s.phase = "console";
           } else {
             s.status = "won";

@@ -165,6 +165,7 @@ export function grounded(raw: unknown, sources: Source[]): CaseData {
       },
     ],
     answer: options.find((o) => o.label === d.answer)!.id,
+    markers: d.support,
     keys: [selected, support],
     hints: d.hints,
     reason: d.reason,

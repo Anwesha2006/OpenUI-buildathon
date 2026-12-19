@@ -98,6 +98,13 @@ async function handle(req: NextRequest) {
     check(area === "missions", "Route unavailable.", 404);
     if (post && !id) {
       const input = creation.parse(body);
+      check(
+        !input.lead ||
+          (input.mode !== "story" &&
+            input.drill === undefined &&
+            !input.replay &&
+            input.difficulty === "relaxed"),
+      );
       if (input.mode === "story")
         check(user, "Sign in to play the campaign.", 401);
       check((input.mode === "story") === (input.chapter !== undefined));
@@ -138,6 +145,7 @@ async function handle(req: NextRequest) {
                 ["won", "expired"].includes(original.status),
             );
             data = original.data;
+            input.lead = original.lead;
           }
           const session = newGame(input, data);
           const created = await insert(q, owner, input.requestId, session);

@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { check, Fault, type Frame } from "../contracts";
-import { view, type Session } from "./game";
+import { guidedCase, view, type Session } from "./game";
 import { locked, once, reserve } from "./db";
 import { enabled } from "./auth";
 import { expand } from "./operation";
@@ -96,7 +96,7 @@ export async function progress(owner: string, id: string, r: Request) {
           if (reason(e).code !== "invalid_case") throw e;
           data = await compile(work.theme, job!.sources!, true);
         }
-        data = expand(data);
+        data = work.lead ? guidedCase(data, work.lead) : expand(data);
         phase = "console";
         break;
       default:
@@ -187,8 +187,13 @@ export async function consoleStream(owner: string, id: string, r: Request) {
     gate(s, r);
     const game = view(s).game!;
     if (!s.ui[s.stage] && s.mode !== "live") {
-      const variant =
-        variants[(s.stage + (s.theme.length % variants.length)) % variants.length];
+      const variant = s.lead
+        ? s.stage
+          ? "evidence-right"
+          : "split"
+        : variants[
+            (s.stage + (s.theme.length % variants.length)) % variants.length
+          ];
       s.ui[s.stage] = validateUI(savedLayout(game, variant), game);
       s.revision++;
     }
@@ -277,8 +282,9 @@ export async function consoleStream(owner: string, id: string, r: Request) {
           );
           delete s.lease;
           s.ui[s.stage] = output;
+          if (usedFallback) (s.fallbackStages ??= []).push(s.stage);
           s.revision++;
-          return { ...view(s), ...(usedFallback ? { fallback: true } : {}) };
+          return view(s);
         });
         emit({ done, ...(usedFallback ? { fallback: true } : {}) });
         console.info({

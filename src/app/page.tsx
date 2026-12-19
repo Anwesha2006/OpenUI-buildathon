@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  FolderOpen,
   AudioLines,
   RadioTower,
   BookOpen,
@@ -254,7 +255,6 @@ export default function Page() {
   const [chunks, setChunks] = useState(0);
   const [streaming, setStreaming] = useState(false);
   const [uiFallback, setUiFallback] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
   const [sound, setSound] = useState(false);
   const [volume, setVolume] = useState(35);
   const [map, setMap] = useState(false);
@@ -298,7 +298,7 @@ export default function Page() {
     };
   }, []);
   function tone(on = sound, freq = 620) {
-    if (!on || !window.AudioContext) return;
+    if (!on || !volume || !window.AudioContext) return;
     const ctx = (audio.current ??= new AudioContext());
     const o = ctx.createOscillator(),
       gain = ctx.createGain();
@@ -429,6 +429,7 @@ export default function Page() {
   }
   const fallbackCodes = new Set([
     "setup",
+    "invalid_case",
     "limit",
     "gateway",
     "transport",
@@ -443,20 +444,20 @@ export default function Page() {
     mode: Setup["mode"],
     replay?: View,
     drill?: number,
-    options?: { demo?: boolean; fallbackReason?: string },
+    lead?: Setup["lead"],
   ) {
     tone();
-    if (options?.demo !== undefined) setDemoMode(options.demo);
-    setNotice(options?.fallbackReason ?? "");
+    setNotice("");
     void run(async (signal) => {
       const setup = {
         chapter: mode === "story" ? health?.player?.next : undefined,
         drill,
+        lead,
         theme: replay?.theme ?? theme,
         difficulty:
           drill !== undefined
             ? "relaxed"
-            : options?.demo
+            : lead
               ? "relaxed"
               : (replay?.difficulty ?? difficulty),
         mode,
@@ -470,7 +471,10 @@ export default function Page() {
           mode === "live" &&
           !signal.aborted &&
           e instanceof Fault &&
-          (fallbackCodes.has(e.code) || e.code.startsWith("monid_"))
+          (lead || e.code !== "setup") &&
+          (fallbackCodes.has(e.code) ||
+            e.code.startsWith("monid_") ||
+            (e.code === "invalid" && e.status >= 500))
         ) {
           const reason =
             e.message +
@@ -492,18 +496,14 @@ export default function Page() {
       }
     });
   }
-  function startDemo() {
-    const mode: Setup["mode"] = health?.live ? "live" : "practice";
-    start(mode, undefined, undefined, {
-      demo: true,
-      fallbackReason: health?.live
-        ? "Guided demo: live mission with OpenUI Lang source panel open."
-        : "Guided demo: running a saved OpenUI Lang mission (live credentials offline).",
-    });
+  function startDemo(lead: NonNullable<Setup["lead"]>) {
+    close();
+    start(health?.live ? "live" : "practice", undefined, undefined, lead);
   }
   function send(payload: Intent) {
     if (!s) return;
-    if (payload.action !== "DRAFT") tone();
+    if (payload.action !== "DRAFT" && payload.action !== "SUBMIT_PUZZLE")
+      tone();
     void run(async (signal) => {
       const v = await api<View>(
         "missions/" + s.id + "/actions",
@@ -524,7 +524,7 @@ export default function Page() {
   async function checkRelay(signal: AbortSignal) {
     setRelayState("connecting");
     setError("");
-    const timer = AbortSignal.timeout(5000);
+    const timer = AbortSignal.timeout(12000);
     const combined = AbortSignal.any([signal, timer]);
     try {
       const res = await fetch("/api/health", {
@@ -555,17 +555,17 @@ export default function Page() {
       else if (panel === "login" || panel === "profile" || panel === "map")
         setModal(h.player ? "profile" : "login");
       const id = new URLSearchParams(location.search).get("mission");
-      if (id) await load(id, signal);
+      if (id) return load(id, signal);
     } catch (e) {
       if (signal.aborted) return;
       setRelayState("degraded");
       const timedOut = timer.aborted;
       setError(
         timedOut
-          ? "Relay check timed out after 5 seconds. You can start a practice mission or retry."
+          ? "Relay check timed out. Retry to reconnect to storage."
           : e instanceof Fault
             ? e.message
-            : "Relay connection degraded. You can retry or start a practice mission.",
+            : "Could not reach storage. Retry to reconnect.",
       );
     }
   }
@@ -659,11 +659,8 @@ export default function Page() {
                 {s ? "Resume" : "Retry relay"}
               </button>
               {s && <button onClick={home}>Home</button>}
-              {(s?.mode === "live" || (!s && relayState === "degraded")) && (
-                <button
-                  className="primary"
-                  onClick={() => start("practice")}
-                >
+              {s?.mode === "live" && (
+                <button className="primary" onClick={() => start("practice")}>
                   Practice mission
                 </button>
               )}
@@ -707,8 +704,8 @@ export default function Page() {
                 called for a train.
               </p>
               <p className="openui-tagline">
-                Every screen in this case is written in{" "}
-                <strong>OpenUI Lang</strong> and streamed live.{" "}
+                Trace the signal or link the records. <strong>OpenUI</strong>{" "}
+                builds the instrument you need.{" "}
                 <button
                   type="button"
                   className="inline-link"
@@ -728,11 +725,11 @@ export default function Page() {
               <div className="buttons launch">
                 <button
                   className="primary"
-                  disabled={busy}
-                  onClick={startDemo}
+                  disabled={!health || busy}
+                  onClick={() => open("demo")}
                 >
                   <RadioTower />
-                  Guided demo (60s)
+                  Guided demo · ~60s
                   <ArrowRight />
                 </button>
                 <button
@@ -742,10 +739,7 @@ export default function Page() {
                   <MapIcon />
                   Story campaign
                 </button>
-                <button
-                  onClick={() => open("training")}
-                  disabled={busy}
-                >
+                <button onClick={() => open("training")} disabled={busy}>
                   <GraduationCap />
                   Training
                 </button>
@@ -787,7 +781,7 @@ export default function Page() {
               </fieldset>
               <div className="buttons">
                 <button
-                  className={health?.live ? "primary" : ""}
+                  className="live-launch"
                   disabled={busy || !health}
                   onClick={() => start("live")}
                 >
@@ -796,7 +790,7 @@ export default function Page() {
                   <ArrowRight />
                 </button>
                 <button
-                  disabled={busy}
+                  disabled={!health || busy}
                   onClick={() => start("practice")}
                 >
                   Practice mission
@@ -807,11 +801,10 @@ export default function Page() {
                 {relayState === "connecting"
                   ? "Connecting to the relay…"
                   : relayState === "degraded"
-                    ? "Relay degraded — retry or start a practice mission."
+                    ? "Storage offline · Retry the relay to play."
                     : health?.live
                       ? "Relay ready · Live uses Monid sources (up to 30 min old)."
                       : "Relay ready · Live needs API setup; practice is free."}{" "}
-                No sign-in required for live or practice cases.
               </p>
             </div>
           ) : report ? (
@@ -853,13 +846,31 @@ export default function Page() {
                 )}
               {streaming && !error && (
                 <div className="loading" role="status">
+                  {s.mode === "live" &&
+                    ["discover", "inspect", "run", "poll"].includes(s.phase) &&
+                    "Monid · "}
                   {phases[s.phase]}…
                 </div>
               )}
-              {!raw && s.status === "acquiring" && (
+              {!raw && !s.lead && s.status === "acquiring" && (
                 <p>
                   Find the records that belong together, then identify the
                   source. Your timer starts when the console is ready.
+                </p>
+              )}
+              {s.lead && (
+                <p className="lead">
+                  {s.lead === "carrier" ? "Carrier trace" : "Archive trace"} →{" "}
+                  {s.stage
+                    ? "Transmit"
+                    : s.lead === "carrier"
+                      ? "Signal analyzer"
+                      : "Evidence graph"}{" "}
+                  ·{" "}
+                  {s.game?.brief ??
+                    (s.lead === "carrier"
+                      ? "Inspect the signal record, then use its letter count to tune the receiver."
+                      : "Open the evidence files and match one quoted phrase to each record.")}
                 </p>
               )}
               {raw && s.game && (
@@ -869,7 +880,6 @@ export default function Page() {
                   raw={raw}
                   streaming={streaming || !!error}
                   fallback={uiFallback}
-                  defaultSourceOpen={demoMode}
                   busy={busy}
                   send={send}
                 />
@@ -877,19 +887,52 @@ export default function Page() {
               <footer>
                 {s.mode === "story"
                   ? "Story · Fictional files · Authored OpenUI"
-                  : s.cached
-                    ? "Live · Cached Monid sources · OpenUI generation"
-                    : s.mode === "practice"
-                      ? s.drill !== undefined
-                        ? "Training · Fictional files · Authored OpenUI"
-                        : "Practice · Saved evidence and OpenUI layout"
-                      : "Live · Monid evidence and OpenUI generation"}
+                  : s.fallback
+                    ? "Live evidence · Saved fallback layout"
+                    : s.cached
+                      ? "Live · Cached Monid sources · OpenUI generation"
+                      : s.mode === "practice"
+                        ? s.drill !== undefined
+                          ? "Training · Fictional files · Authored OpenUI"
+                          : "Practice · Saved evidence and OpenUI layout"
+                        : s.status === "acquiring"
+                          ? "Live · Acquisition pending"
+                          : "Live · Monid evidence and OpenUI generation"}
                 {process.env.NODE_ENV === "development" &&
                   " · " + chunks + " stream frames"}
               </footer>
             </>
           )}
         </main>
+        {modal === "demo" && (
+          <Overlay title="02:17 / Open channel" close={close}>
+            <p>
+              The caller left a damaged tape. You have one pass to identify the
+              subject of the {theme} transmission.
+            </p>
+            <button className="file" onClick={() => startDemo("carrier")}>
+              <AudioLines />
+              <span>
+                Trace the carrier
+                <small>Tune the receiver to recover a missing file.</small>
+              </span>
+              <ArrowRight />
+            </button>
+            <button className="file" onClick={() => startDemo("records")}>
+              <FolderOpen />
+              <span>
+                Cross-check records
+                <small>Link two excerpts to build a signed transmission.</small>
+              </span>
+              <ArrowRight />
+            </button>
+            <small>
+              {health?.live
+                ? "Live · Monid search or recent results · OpenUI generation"
+                : "Practice · Saved records and OpenUI layouts"}
+            </small>
+          </Overlay>
+        )}
         {modal === "training" && (
           <Overlay title="Training room" close={close}>
             <p>Free practice · Fictional files · No timer</p>
@@ -965,12 +1008,13 @@ export default function Page() {
             </p>
             <h4>OpenUI Lang in the loop</h4>
             <p>
-              Every mission board — evidence rail, puzzle instrument, layout
-              variant and feedback — is described in OpenUI Lang and rendered
-              through the live OpenUI <code>Renderer</code>. Click{" "}
-              <strong>Show source</strong> (or press <code>Alt+O</code> /{" "}
-              <code>Ctrl+Shift+U</code>) inside any mission to watch the raw
-              OpenUI Lang stream live.
+              In live missions, the model composes a board from verified clues.
+              Practice and story use authored layouts. Every mission board —
+              evidence rail, puzzle instrument, layout variant and feedback — is
+              described in OpenUI Lang and rendered through the live OpenUI{" "}
+              <code>Renderer</code>. Click <strong>Show source</strong> (or
+              press <code>Alt+O</code> / <code>Ctrl+Shift+U</code>) inside any
+              mission to inspect the OpenUI Lang for that stage.
             </p>
             <h4>01 / Inspect</h4>
             <p>

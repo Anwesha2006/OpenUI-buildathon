@@ -42,7 +42,6 @@ type Props = {
   busy: boolean;
   streaming: boolean;
   fallback?: boolean;
-  defaultSourceOpen?: boolean;
   send: (p: Intent) => void;
 };
 type Tab = "Evidence" | "Challenge" | "Notes";
@@ -239,7 +238,9 @@ function Puzzle({ layout }: { layout: string }) {
   );
   const complete =
     selection.length === q.count &&
-    (!final || !!answer) &&
+    (!final ||
+      (!!answer &&
+        (!s.lead || selection.every((id) => s.opened.includes(id))))) &&
     (!q.size || q.size === code.length);
   const draft = JSON.stringify({
     selection,
@@ -383,7 +384,7 @@ function Puzzle({ layout }: { layout: string }) {
                   />
                   <span>
                     {f.title}
-                    {!final && (
+                    {(!final || s.lead) && (
                       <small>
                         {s.opened.includes(f.id)
                           ? f.summary
@@ -399,11 +400,13 @@ function Puzzle({ layout }: { layout: string }) {
       </fieldset>
       <div className="verify">
         <span>
-          {q.kind === "decision"
-            ? "No score penalty"
-            : s.wrong
-              ? s.wrong + " incorrect · −" + 75 * s.wrong
-              : "Incorrect attempt −75"}
+          {final && s.lead && selection.some((id) => !s.opened.includes(id))
+            ? "Inspect attached files first"
+            : q.kind === "decision"
+              ? "No score penalty"
+              : s.wrong
+                ? s.wrong + " incorrect · −" + 75 * s.wrong
+                : "Incorrect attempt −75"}
         </span>
         <button className="primary" disabled={busy || streaming || !complete}>
           {final
@@ -492,7 +495,7 @@ function Piece({
           key={s.wrong}
           role="status"
           className={
-            /^(Reconstruction|Evidence link)/.test(s.feedback)
+            /^(Reconstruction|Evidence link|Carrier locked)/.test(s.feedback)
               ? "good"
               : "warning"
           }
@@ -547,10 +550,10 @@ const library = createLibrary({
   ),
 });
 export function Console(props: Props) {
-  const { raw, streaming, send, fallback, defaultSourceOpen } = props;
+  const { raw, streaming, send, fallback } = props;
   const [tab, setTab] = useState<Tab>("Challenge");
   const [errors, setErrors] = useState(0);
-  const [showSource, setShowSource] = useState(!!defaultSourceOpen);
+  const [showSource, setShowSource] = useState(false);
   const [copied, setCopied] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const lineCount = raw
@@ -570,8 +573,7 @@ export function Console(props: Props) {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       const typing =
-        target &&
-        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+        target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
       if (
         (e.altKey && e.key.toLowerCase() === "o") ||
         ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "u")
@@ -605,8 +607,16 @@ export function Console(props: Props) {
                   ? "Fallback layout"
                   : errors
                     ? errors + " parse issue"
-                    : "Verified"}
+                    : props.session.mode === "live"
+                      ? "Generated"
+                      : "Authored"}
             </span>
+            {props.session.trace && (
+              <span className="trace">
+                Monid · {props.session.cached ? "cached" : "retrieved"} ·{" "}
+                {props.session.trace}
+              </span>
+            )}
             <span className="chip">{activeVariant}</span>
             <span className="openui-count">{lineCount} lines</span>
           </span>

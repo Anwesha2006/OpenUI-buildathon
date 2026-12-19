@@ -85,7 +85,7 @@ export function safeLine(line: string, game: Stage) {
     );
   if (clean.startsWith("files=EvidenceList(["))
     return check(
-      /^files=EvidenceList\(\[e[1-5](?:,e[1-5]){2,4}\]\)$/.test(clean),
+      /^files=EvidenceList\(\[e[1-5](?:,e[1-5]){1,4}\]\)$/.test(clean),
     );
   if (clean.startsWith("puzzle="))
     return check(
