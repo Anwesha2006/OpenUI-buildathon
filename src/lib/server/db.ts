@@ -139,7 +139,9 @@ export async function reserve(
       429,
       bucket.startsWith("usd")
         ? "The daily Monid budget is exhausted."
-        : "Too many missions. Try again next hour.",
+        : bucket.startsWith("live_day")
+          ? "The daily live mission cap has been reached. Try a saved practice case."
+          : "Too many missions. Try again next hour.",
       "limit",
     );
 }

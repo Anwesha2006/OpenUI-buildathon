@@ -3,6 +3,13 @@ import { createParser, type ElementNode } from "@openuidev/lang-core";
 import { schemaLibrary } from "../library";
 import { check, type Stage } from "../contracts";
 const parser = createParser(schemaLibrary.toJSONSchema());
+export const variants = [
+  "split",
+  "evidence-right",
+  "briefing-top",
+  "stacked",
+] as const;
+export type LayoutVariant = (typeof variants)[number];
 const puzzleName = {
   graph: "EvidenceGraph",
   tune: "SignalAnalyzer",
@@ -15,11 +22,33 @@ const puzzleName = {
   classify: "ClassifyPuzzle",
   deduction: "DeductionPuzzle",
 };
-export function savedLayout(game: Stage) {
+const defaultVariant: Record<Stage["puzzle"]["kind"], LayoutVariant> = {
+  classify: "split",
+  sort: "briefing-top",
+  deduction: "evidence-right",
+  graph: "split",
+  tune: "briefing-top",
+  sequence: "stacked",
+  cipher: "evidence-right",
+  pattern: "stacked",
+  route: "briefing-top",
+  decision: "stacked",
+};
+export function savedLayout(game: Stage, variant?: LayoutVariant) {
   const ids = game.files.map((f) => f.id);
   const kind = game.puzzle.kind;
+  const chosen = variant ?? defaultVariant[kind];
+  const order =
+    chosen === "briefing-top"
+      ? "[prompt, status, puzzle, files, hint]"
+      : chosen === "stacked"
+        ? "[prompt, files, puzzle, status, hint]"
+        : "[prompt, files, status, puzzle, hint]";
   return [
-    "root = ConsoleStack([prompt, files, status, puzzle, hint])",
+    "root = ConsoleStack(" +
+      order +
+      (variant ? ', "' + chosen + '"' : "") +
+      ")",
     "prompt = MissionPrompt()",
     "files = EvidenceList([" + ids.join(", ") + "])",
     ...ids.flatMap((id) => [
@@ -50,7 +79,7 @@ export function safeLine(line: string, game: Stage) {
     .map((x) => x.replace(/ /g, ""));
   if (clean.startsWith("root=ConsoleStack(["))
     return check(
-      /^root=ConsoleStack\(\[(?:prompt|files|status|puzzle|hint)(?:,(?:prompt|files|status|puzzle|hint)){4}\]\)$/.test(
+      /^root=ConsoleStack\(\[(?:prompt|files|status|puzzle|hint)(?:,(?:prompt|files|status|puzzle|hint)){4}\](?:,"(?:split|evidence-right|briefing-top|stacked)")?\)$/.test(
         clean,
       ),
     );
@@ -60,10 +89,13 @@ export function safeLine(line: string, game: Stage) {
     );
   if (clean.startsWith("puzzle="))
     return check(
-      ["rows", game.puzzle.kind === "sort" ? "timeline" : "grid"].some(
-        (l) =>
-          clean === "puzzle=" + puzzleName[game.puzzle.kind] + '("' + l + '")',
-      ),
+      ["rows", "grid", "timeline"]
+        .filter((l) => l !== "timeline" || game.puzzle.kind === "sort")
+        .some(
+          (l) =>
+            clean ===
+            "puzzle=" + puzzleName[game.puzzle.kind] + '("' + l + '")',
+        ),
     );
   check(choices.includes(clean));
 }
@@ -90,11 +122,10 @@ export function validateUI(raw: string, game: Stage) {
   );
   const blocks = root.props.blocks as ElementNode[];
   check(
-    blocks?.[0]?.typeName === "MissionPrompt" &&
-      blocks?.[4]?.typeName === "HintControl",
-  );
-  check(
-    new Set(blocks.map((b) => b.typeName)).size === 5 &&
+    blocks?.length === 5 &&
+      new Set(blocks.map((b) => b.typeName)).size === 5 &&
+      blocks.some((b) => b.typeName === "MissionPrompt") &&
+      blocks.some((b) => b.typeName === "HintControl") &&
       blocks.some((b) => b.typeName === puzzleName[game.puzzle.kind]),
   );
   const cards = blocks.find((b) => b.typeName === "EvidenceList")?.props

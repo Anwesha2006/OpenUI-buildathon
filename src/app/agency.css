@@ -1,6 +1,204 @@
 .clock-choice {
   margin-top: 18px;
 }
+.openui-tagline {
+  margin: -10px 0 20px;
+  color: var(--teal);
+  font-size: 14px;
+}
+.inline-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  text-decoration: underline;
+  font-weight: 600;
+}
+.inline-link:hover:not(:disabled) {
+  background: none;
+  color: var(--ink);
+}
+.relay-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.relay-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--primary);
+  flex: none;
+}
+.relay-dot.ready {
+  background: var(--success);
+}
+.relay-dot.degraded {
+  background: var(--danger);
+}
+.relay-dot.connecting {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border: 1px solid var(--teal);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--teal);
+  font-size: 14px;
+}
+.notice span {
+  flex: 1;
+  min-width: 180px;
+}
+.openui-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.openui-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--teal);
+}
+.openui-meta .chip {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.openui-count {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.openui-toggle {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.openui-toggle kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+}
+.openui-source {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--teal);
+  border-radius: 4px;
+  background: #0d1111;
+}
+.openui-source .row {
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.openui-source small {
+  color: var(--teal);
+}
+.openui-source button {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.openui-source pre {
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1024px) {
+  .board[data-variant="evidence-right"] {
+    grid-template-columns: minmax(0, 2.45fr) minmax(240px, 1fr) minmax(235px, 1fr);
+  }
+  .board[data-variant="evidence-right"] .canvas {
+    order: 1;
+    border-left: 0;
+    border-right: 1px solid var(--line);
+  }
+  .board[data-variant="evidence-right"] .rail {
+    order: 2;
+    border-right: 1px solid var(--line);
+  }
+  .board[data-variant="evidence-right"] .notes {
+    order: 3;
+  }
+  .board[data-variant="briefing-top"] {
+    grid-template-columns: minmax(260px, 1fr) minmax(235px, 1fr);
+  }
+  .board[data-variant="briefing-top"] .canvas {
+    grid-column: 1 / -1;
+    order: 1;
+    border-inline: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .board[data-variant="briefing-top"] .rail {
+    order: 2;
+    border-right: 1px solid var(--line);
+  }
+  .board[data-variant="briefing-top"] .notes {
+    order: 3;
+  }
+  .board[data-variant="stacked"] {
+    grid-template-columns: 1fr;
+  }
+  .board[data-variant="stacked"] .canvas {
+    order: 1;
+    border-inline: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .board[data-variant="stacked"] .rail {
+    order: 2;
+    border-bottom: 1px solid var(--line);
+  }
+  .board[data-variant="stacked"] .notes {
+    order: 3;
+  }
+}
+@media (max-width: 767px) {
+  .openui-toggle kbd {
+    display: none;
+  }
+  .openui-bar {
+    align-items: flex-start;
+  }
+}
 .clock-choice button {
   justify-content: center;
   min-height: 44px;

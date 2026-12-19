@@ -30,6 +30,8 @@ import {
   FolderOpen,
   NotebookPen,
   ChevronRight,
+  Code2,
+  Copy,
 } from "lucide-react";
 import { parts, relayAction } from "@/lib/library";
 import { intent, type Intent, type View } from "@/lib/contracts";
@@ -39,6 +41,8 @@ type Props = {
   raw: string;
   busy: boolean;
   streaming: boolean;
+  fallback?: boolean;
+  defaultSourceOpen?: boolean;
   send: (p: Intent) => void;
 };
 type Tab = "Evidence" | "Challenge" | "Notes";
@@ -62,31 +66,49 @@ function useRelay() {
   };
   return { ...c, s: c.session, g: c.session.game!, emit };
 }
-function Stack({ blocks }: { blocks: ElementNode[] }) {
+function Stack({
+  blocks,
+  variant,
+}: {
+  blocks: ElementNode[];
+  variant?: string;
+}) {
   const render = useRenderNode();
   const { s, g, tab, emit, busy } = useRelay();
-  const group = (...names: string[]) =>
-    render((blocks ?? []).filter((b) => names.includes(b?.typeName)));
+  const list = (blocks ?? []).filter(Boolean);
+  const hintIndex = list.findIndex((b) => b.typeName === "HintControl");
+  const hintInCanvas =
+    variant === "stacked" || (hintIndex >= 0 && hintIndex < list.length - 1);
+  const canvasNames = new Set([
+    "MissionPrompt",
+    "StatusMessage",
+    "EvidenceGraph",
+    "SignalAnalyzer",
+    "FragmentRack",
+    "CipherPuzzle",
+    "PatternMatch",
+    "RoutePanel",
+    "DecisionControl",
+    "MissionDebrief",
+    "SortPuzzle",
+    "ClassifyPuzzle",
+    "DeductionPuzzle",
+    ...(hintInCanvas ? ["HintControl"] : []),
+  ]);
+  const railNodes = list.filter((b) => b.typeName === "EvidenceList");
+  const canvasNodes = list.filter((b) => canvasNames.has(b.typeName));
+  const noteHintNodes = hintInCanvas
+    ? []
+    : list.filter((b) => b.typeName === "HintControl");
+  const layoutVariant =
+    variant &&
+    ["split", "evidence-right", "briefing-top", "stacked"].includes(variant)
+      ? variant
+      : "split";
   return (
-    <div className="board" data-tab={tab}>
-      <aside className="rail">{group("EvidenceList")}</aside>
-      <section className="canvas">
-        {group(
-          "MissionPrompt",
-          "StatusMessage",
-          "EvidenceGraph",
-          "SignalAnalyzer",
-          "FragmentRack",
-          "CipherPuzzle",
-          "PatternMatch",
-          "RoutePanel",
-          "DecisionControl",
-          "MissionDebrief",
-          "SortPuzzle",
-          "ClassifyPuzzle",
-          "DeductionPuzzle",
-        )}
-      </section>
+    <div className="board" data-tab={tab} data-variant={layoutVariant}>
+      <aside className="rail">{render(railNodes)}</aside>
+      <section className="canvas">{render(canvasNodes)}</section>
       <aside className="notes">
         <h3>
           <NotebookPen />
@@ -140,7 +162,7 @@ function Stack({ blocks }: { blocks: ElementNode[] }) {
               .join(" ↔ ")}
           </p>
         ))}
-        {group("HintControl")}
+        {render(noteHintNodes)}
       </aside>
     </div>
   );
@@ -410,7 +432,14 @@ function Piece({
   const render = useRenderNode();
   switch (name) {
     case "ConsoleStack":
-      return <Stack blocks={props.blocks as ElementNode[]} />;
+      return (
+        <Stack
+          blocks={props.blocks as ElementNode[]}
+          variant={
+            typeof props.variant === "string" ? props.variant : undefined
+          }
+        />
+      );
     case "EvidenceList":
       return (
         <>
@@ -518,19 +547,107 @@ const library = createLibrary({
   ),
 });
 export function Console(props: Props) {
-  const { raw, streaming, send } = props;
+  const { raw, streaming, send, fallback, defaultSourceOpen } = props;
   const [tab, setTab] = useState<Tab>("Challenge");
   const [errors, setErrors] = useState(0);
+  const [showSource, setShowSource] = useState(!!defaultSourceOpen);
+  const [copied, setCopied] = useState(false);
   const area = useRef<HTMLDivElement>(null);
+  const lineCount = raw
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0).length;
+  const variantMatch = raw.match(
+    /ConsoleStack\(\[[^\]]+\],\s*"(split|evidence-right|briefing-top|stacked)"\)/,
+  );
+  const activeVariant = variantMatch?.[1] ?? "split";
   useEffect(() => {
     if (!streaming)
       area.current
         ?.querySelector<HTMLElement>("#objective")
         ?.focus({ preventScroll: true });
   }, [streaming]);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target &&
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+      if (
+        (e.altKey && e.key.toLowerCase() === "o") ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "u")
+      ) {
+        if (typing && e.altKey) return;
+        e.preventDefault();
+        setShowSource((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  async function copySource() {
+    try {
+      await navigator.clipboard.writeText(raw);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {}
+  }
   return (
     <Context.Provider value={{ ...props, tab, setTab }}>
       <div ref={area}>
+        <div className="openui-bar">
+          <span className="openui-meta">
+            <Code2 />
+            <strong>OpenUI Lang</strong>
+            <span className="chip">
+              {streaming
+                ? "Streaming"
+                : fallback || props.session.fallback
+                  ? "Fallback layout"
+                  : errors
+                    ? errors + " parse issue"
+                    : "Verified"}
+            </span>
+            <span className="chip">{activeVariant}</span>
+            <span className="openui-count">{lineCount} lines</span>
+          </span>
+          <button
+            type="button"
+            className="openui-toggle"
+            aria-expanded={showSource}
+            aria-controls="openui-source-panel"
+            onClick={() => setShowSource((v) => !v)}
+          >
+            <Code2 />
+            {showSource ? "Hide source" : "Show source"}
+            <kbd>Alt+O</kbd>
+          </button>
+        </div>
+        {showSource && (
+          <section
+            id="openui-source-panel"
+            className="openui-source"
+            aria-label="Live OpenUI Lang source"
+          >
+            <div className="row">
+              <small>
+                {props.session.mode === "live" &&
+                !(fallback || props.session.fallback)
+                  ? "Generated live by the model in OpenUI Lang"
+                  : fallback || props.session.fallback
+                    ? "Validated fallback OpenUI Lang layout"
+                    : "Authored OpenUI Lang rendered through the same live Renderer"}
+                {props.session.trace ? " · " + props.session.trace : ""}
+              </small>
+              <button type="button" onClick={copySource}>
+                {copied ? <Check /> : <Copy />}
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre>
+              <code>{raw}</code>
+            </pre>
+          </section>
+        )}
         <button
           className="tabletNotes"
           aria-expanded={tab === "Notes"}
@@ -562,13 +679,6 @@ export function Console(props: Props) {
               send(parsed.data);
           }}
         />
-        {process.env.NODE_ENV === "development" && (
-          <details>
-            <summary>OpenUI diagnostics</summary>Parser errors {errors} ·{" "}
-            {props.session.trace}
-            <pre>{raw}</pre>
-          </details>
-        )}
       </div>
     </Context.Provider>
   );

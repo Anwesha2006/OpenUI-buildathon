@@ -180,3 +180,15 @@ it("sanitizes database error diagnostics without leaking credentials", () => {
     table: "sr_profiles",
   });
 });
+it("falls back to a validated OpenUI Lang layout if both live generations fail", async () => {
+  live();
+  const s = newGame(setup, fixture(setup.theme));
+  await transaction((q) => insert(q, owner, crypto.randomUUID(), s));
+  const mock = vi.fn().mockRejectedValue(new Error("provider outage"));
+  vi.stubGlobal("fetch", mock);
+  const output = await (await consoleStream(owner, s.id, request())).text();
+  expect(output).toContain('"fallback":true');
+  expect(output).toContain('"hasUI":true');
+  expect(output).toContain("ConsoleStack");
+  expect(output).not.toContain('"error":');
+});

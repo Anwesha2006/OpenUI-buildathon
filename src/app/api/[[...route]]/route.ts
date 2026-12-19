@@ -151,6 +151,7 @@ async function handle(req: NextRequest) {
               )[0].state,
             );
           const hour = Math.floor(Date.now() / 3600000);
+          const day = new Date().toISOString().slice(0, 10);
           const ip = process.env.VERCEL
             ? (req.headers.get("x-vercel-forwarded-for") ?? "local")
             : "local";
@@ -161,6 +162,15 @@ async function handle(req: NextRequest) {
               1,
               input.mode === "live" ? 6 : 100,
             );
+          if (input.mode === "live") {
+            const dailyCap = Number(process.env.LIVE_DAILY_MISSION_CAP ?? 50);
+            await reserve(
+              q,
+              "live_day:" + day,
+              1,
+              Number.isSafeInteger(dailyCap) && dailyCap >= 0 ? dailyCap : 50,
+            );
+          }
           await q(
             "DELETE FROM sr_sessions s WHERE created_at<now()-interval '7 days' AND NOT EXISTS (SELECT 1 FROM sr_profiles p WHERE p.owner_id=s.owner_id)",
           );

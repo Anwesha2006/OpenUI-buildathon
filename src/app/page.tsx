@@ -239,16 +239,22 @@ function Debrief({
 }
 export default function Page() {
   const [health, setHealth] = useState<Health>();
+  const [relayState, setRelayState] = useState<
+    "connecting" | "ready" | "degraded"
+  >("connecting");
   const [s, setSession] = useState<View>();
   const [report, setReport] = useState<Report>();
   const [theme, setTheme] = useState<Setup["theme"]>(themes[0]);
   const [difficulty, setDifficulty] = useState<Setup["difficulty"]>("standard");
   const [modal, setModal] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [raw, setRaw] = useState("");
   const [chunks, setChunks] = useState(0);
   const [streaming, setStreaming] = useState(false);
+  const [uiFallback, setUiFallback] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const [sound, setSound] = useState(false);
   const [volume, setVolume] = useState(35);
   const [map, setMap] = useState(false);
@@ -362,6 +368,7 @@ export default function Page() {
     setSession(v);
     setReport(undefined);
     setRaw("");
+    setUiFallback(false);
     setStreaming(true);
     setChunks(0);
     window.scrollTo(0, 0);
@@ -370,6 +377,7 @@ export default function Page() {
         throw new Fault(
           503,
           "Acquisition paused. Resume to check the existing run.",
+          "timeout",
         );
       if (v.phase === "poll")
         await new Promise((r) =>
@@ -397,6 +405,7 @@ export default function Page() {
         const f: Frame = JSON.parse(line);
         if (f.error) throw new Fault(502, f.error);
         if (f.reset) setRaw("");
+        if (f.fallback) setUiFallback(true);
         if (f.delta) {
           setRaw((old) => old + f.delta);
           setChunks((x) => x + 1);
@@ -418,20 +427,78 @@ export default function Page() {
       );
     if (!signal.aborted) setSession(v);
   }
-  function start(mode: Setup["mode"], replay?: View, drill?: number) {
+  const fallbackCodes = new Set([
+    "setup",
+    "limit",
+    "gateway",
+    "transport",
+    "uncertain",
+    "empty",
+    "failed",
+    "provider",
+    "timeout",
+    "paused",
+  ]);
+  function start(
+    mode: Setup["mode"],
+    replay?: View,
+    drill?: number,
+    options?: { demo?: boolean; fallbackReason?: string },
+  ) {
     tone();
+    if (options?.demo !== undefined) setDemoMode(options.demo);
+    setNotice(options?.fallbackReason ?? "");
     void run(async (signal) => {
       const setup = {
         chapter: mode === "story" ? health?.player?.next : undefined,
         drill,
         theme: replay?.theme ?? theme,
         difficulty:
-          drill !== undefined ? "relaxed" : (replay?.difficulty ?? difficulty),
+          drill !== undefined
+            ? "relaxed"
+            : options?.demo
+              ? "relaxed"
+              : (replay?.difficulty ?? difficulty),
         mode,
         replay: replay?.id,
         requestId: crypto.randomUUID(),
       };
-      await show(await api<View>("missions", setup, signal), signal);
+      try {
+        await show(await api<View>("missions", setup, signal), signal);
+      } catch (e) {
+        if (
+          mode === "live" &&
+          !signal.aborted &&
+          e instanceof Fault &&
+          (fallbackCodes.has(e.code) || e.code.startsWith("monid_"))
+        ) {
+          const reason =
+            e.message +
+            " Switched automatically to a saved OpenUI practice mission so you can keep playing.";
+          setNotice(reason);
+          setError("");
+          const fallbackSetup = {
+            ...setup,
+            mode: "practice" as const,
+            requestId: crypto.randomUUID(),
+          };
+          await show(
+            await api<View>("missions", fallbackSetup, signal),
+            signal,
+          );
+          return;
+        }
+        throw e;
+      }
+    });
+  }
+  function startDemo() {
+    const mode: Setup["mode"] = health?.live ? "live" : "practice";
+    start(mode, undefined, undefined, {
+      demo: true,
+      fallbackReason: health?.live
+        ? "Guided demo: live mission with OpenUI Lang source panel open."
+        : "Guided demo: running a saved OpenUI Lang mission (live credentials offline).",
     });
   }
   function send(payload: Intent) {
@@ -454,11 +521,29 @@ export default function Page() {
       else setSession(v);
     }, payload.action === "ABANDON");
   }
-  useEffect(() => {
-    void run(async (signal) => {
-      const h = await api<Health>("health", undefined, signal);
+  async function checkRelay(signal: AbortSignal) {
+    setRelayState("connecting");
+    setError("");
+    const timer = AbortSignal.timeout(5000);
+    const combined = AbortSignal.any([signal, timer]);
+    try {
+      const res = await fetch("/api/health", {
+        cache: "no-store",
+        signal: combined,
+      });
+      if (!res.ok) {
+        const f = await res.json().catch(() => ({}));
+        throw new Fault(
+          res.status,
+          f.message || "Relay unavailable. Try a practice mission or retry.",
+          f.code,
+          f.retryable,
+        );
+      }
+      const h: Health = await res.json();
       if (signal.aborted) return;
       setHealth(h);
+      setRelayState("ready");
       const params = new URLSearchParams(location.search);
       const panel = params.get("panel");
       if (params.get("error"))
@@ -471,7 +556,21 @@ export default function Page() {
         setModal(h.player ? "profile" : "login");
       const id = new URLSearchParams(location.search).get("mission");
       if (id) await load(id, signal);
-    }, true);
+    } catch (e) {
+      if (signal.aborted) return;
+      setRelayState("degraded");
+      const timedOut = timer.aborted;
+      setError(
+        timedOut
+          ? "Relay check timed out after 5 seconds. You can start a practice mission or retry."
+          : e instanceof Fault
+            ? e.message
+            : "Relay connection degraded. You can retry or start a practice mission.",
+      );
+    }
+  }
+  useEffect(() => {
+    void run((signal) => checkRelay(signal), true);
     return () => controller.current?.abort();
     // Only reconnect on a fresh page load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -550,15 +649,31 @@ export default function Page() {
             <section role="alert" className="error">
               <TriangleAlert />
               {error}
-              <button onClick={() => (s ? resume(s.id) : home())}>
-                {s ? "Resume" : "Retry"}
+              <button
+                onClick={() =>
+                  s
+                    ? resume(s.id)
+                    : void run((signal) => checkRelay(signal), true)
+                }
+              >
+                {s ? "Resume" : "Retry relay"}
               </button>
               {s && <button onClick={home}>Home</button>}
-              {s?.mode === "live" && (
-                <button onClick={() => start("practice")}>
+              {(s?.mode === "live" || (!s && relayState === "degraded")) && (
+                <button
+                  className="primary"
+                  onClick={() => start("practice")}
+                >
                   Practice mission
                 </button>
               )}
+            </section>
+          )}
+          {notice && !error && (
+            <section role="status" className="notice">
+              <RadioTower />
+              <span>{notice}</span>
+              <button onClick={() => setNotice("")}>Dismiss</button>
             </section>
           )}
           {city ? (
@@ -591,6 +706,17 @@ export default function Page() {
                 A district disappeared from the map. At 02:17, someone there
                 called for a train.
               </p>
+              <p className="openui-tagline">
+                Every screen in this case is written in{" "}
+                <strong>OpenUI Lang</strong> and streamed live.{" "}
+                <button
+                  type="button"
+                  className="inline-link"
+                  onClick={() => setModal("help")}
+                >
+                  How it works
+                </button>
+              </p>
               {health?.active && (
                 <button
                   className="resume"
@@ -602,16 +728,23 @@ export default function Page() {
               <div className="buttons launch">
                 <button
                   className="primary"
+                  disabled={busy}
+                  onClick={startDemo}
+                >
+                  <RadioTower />
+                  Guided demo (60s)
+                  <ArrowRight />
+                </button>
+                <button
                   disabled={!health || busy}
                   onClick={() => open(health?.player ? "map" : "login")}
                 >
                   <MapIcon />
                   Story campaign
-                  <ArrowRight />
                 </button>
                 <button
                   onClick={() => open("training")}
-                  disabled={!health || busy}
+                  disabled={busy}
                 >
                   <GraduationCap />
                   Training
@@ -663,19 +796,22 @@ export default function Page() {
                   <ArrowRight />
                 </button>
                 <button
-                  disabled={busy || !health}
+                  disabled={busy}
                   onClick={() => start("practice")}
                 >
                   Practice mission
                 </button>
               </div>
-              <p className="sub">
-                {health
-                  ? health.live
-                    ? "Live uses Monid sources (up to 30 min old)."
-                    : "Live needs API setup."
-                  : "Connecting to the relay…"}{" "}
-                Practice uses saved cases, free of charge.
+              <p className="sub relay-row">
+                <span className={"relay-dot " + relayState} aria-hidden />
+                {relayState === "connecting"
+                  ? "Connecting to the relay…"
+                  : relayState === "degraded"
+                    ? "Relay degraded — retry or start a practice mission."
+                    : health?.live
+                      ? "Relay ready · Live uses Monid sources (up to 30 min old)."
+                      : "Relay ready · Live needs API setup; practice is free."}{" "}
+                No sign-in required for live or practice cases.
               </p>
             </div>
           ) : report ? (
@@ -732,6 +868,8 @@ export default function Page() {
                   session={s}
                   raw={raw}
                   streaming={streaming || !!error}
+                  fallback={uiFallback}
+                  defaultSourceOpen={demoMode}
                   busy={busy}
                   send={send}
                 />
@@ -824,6 +962,15 @@ export default function Page() {
             <p>
               Standard allows 5 minutes for classic practice, 15 for story and
               20 for extended cases. Training is untimed. Home saves your place.
+            </p>
+            <h4>OpenUI Lang in the loop</h4>
+            <p>
+              Every mission board — evidence rail, puzzle instrument, layout
+              variant and feedback — is described in OpenUI Lang and rendered
+              through the live OpenUI <code>Renderer</code>. Click{" "}
+              <strong>Show source</strong> (or press <code>Alt+O</code> /{" "}
+              <code>Ctrl+Shift+U</code>) inside any mission to watch the raw
+              OpenUI Lang stream live.
             </p>
             <h4>01 / Inspect</h4>
             <p>

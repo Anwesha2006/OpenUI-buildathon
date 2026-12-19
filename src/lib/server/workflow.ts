@@ -7,7 +7,7 @@ import { enabled } from "./auth";
 import { expand } from "./operation";
 import { discover, execute, inspect, usd } from "./monid";
 import { compile, compose } from "./gateway";
-import { validateUI, savedLayout } from "./composition";
+import { validateUI, savedLayout, variants } from "./composition";
 type Request = { requestId: string; expectedRevision: number };
 function gate(s: Session, r: Request) {
   check(
@@ -187,7 +187,9 @@ export async function consoleStream(owner: string, id: string, r: Request) {
     gate(s, r);
     const game = view(s).game!;
     if (!s.ui[s.stage] && s.mode !== "live") {
-      s.ui[s.stage] = validateUI(savedLayout(game), game);
+      const variant =
+        variants[(s.stage + (s.theme.length % variants.length)) % variants.length];
+      s.ui[s.stage] = validateUI(savedLayout(game, variant), game);
       s.revision++;
     }
     if (!s.ui[s.stage]) {
@@ -224,21 +226,48 @@ export async function consoleStream(owner: string, id: string, r: Request) {
           return;
         }
         let output: string;
+        let usedFallback = false;
         try {
           output = await compose(game, emit, work.attempts[work.stage] > 1);
         } catch (e) {
           if (
-            reason(e).code !== "invalid_ui" ||
-            work.attempts[work.stage] >= 2 ||
-            canceled
-          )
-            throw e;
-          await locked(owner, id, (s) => {
-            check(s.lease?.token === token);
-            s.attempts[s.stage]++;
-          });
-          emit({ reset: true });
-          output = await compose(game, emit, true);
+            reason(e).code === "invalid_ui" &&
+            work.attempts[work.stage] < 2 &&
+            !canceled
+          ) {
+            await locked(owner, id, (s) => {
+              check(s.lease?.token === token);
+              s.attempts[s.stage]++;
+            });
+            emit({ reset: true });
+            try {
+              output = await compose(game, emit, true);
+            } catch (retryErr) {
+              console.warn({
+                requestId: r.requestId,
+                phase: "console_fallback",
+                code: reason(retryErr).code,
+              });
+              output = validateUI(
+                savedLayout(game, variants[work.stage % variants.length]),
+                game,
+              );
+              usedFallback = true;
+              emit({ reset: true, delta: output, fallback: true });
+            }
+          } else {
+            console.warn({
+              requestId: r.requestId,
+              phase: "console_fallback",
+              code: reason(e).code,
+            });
+            output = validateUI(
+              savedLayout(game, variants[work.stage % variants.length]),
+              game,
+            );
+            usedFallback = true;
+            emit({ reset: true, delta: output, fallback: true });
+          }
         }
         const done = await locked(owner, id, (s) => {
           check(
@@ -249,13 +278,14 @@ export async function consoleStream(owner: string, id: string, r: Request) {
           delete s.lease;
           s.ui[s.stage] = output;
           s.revision++;
-          return view(s);
+          return { ...view(s), ...(usedFallback ? { fallback: true } : {}) };
         });
-        emit({ done });
+        emit({ done, ...(usedFallback ? { fallback: true } : {}) });
         console.info({
           requestId: r.requestId,
           phase: "console",
           stage: done.stage,
+          fallback: usedFallback,
           ms: Date.now() - started,
         });
       } catch (e) {

@@ -86,8 +86,11 @@ const ConsoleStack = part(
         StatusMessage.ref,
       ]),
     ),
+    variant: z
+      .enum(["split", "evidence-right", "briefing-top", "stacked"])
+      .optional(),
   }),
-  "Workspace with rail, challenge and notes",
+  "Workspace with rail, challenge and notes; optional layout variant",
 );
 export const parts = {
   ConsoleStack,

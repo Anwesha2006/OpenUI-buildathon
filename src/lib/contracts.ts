@@ -99,6 +99,7 @@ export type View = Pick<Setup, "theme" | "difficulty" | "mode"> & {
   phase: string;
   feedback: string;
   hasUI: boolean;
+  fallback?: boolean;
   trace?: string;
 };
 export type Source = {
@@ -126,6 +127,7 @@ export type Report = {
 export type Frame = {
   delta?: string;
   reset?: boolean;
+  fallback?: boolean;
   done?: View;
   error?: string;
 };
