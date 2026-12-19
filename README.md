@@ -1,5 +1,7 @@
 # SIGNAL ROOM 2.0
 
+[Production setup, health checks and verified live test](docs/production.md)
+
 An original investigative adventure about the disappearance of Lowwater. [Implementation report, configuration and deployment](docs/agency.md).
 
 [Cinematic interface, controls, accessibility settings and release checks](docs/cinema.md) · [Desktop](docs/home.png) · [Phone](docs/mobile-home.png) · [Image evidence](docs/inspector.png)
@@ -78,7 +80,7 @@ Keep secrets out of public variables, logs and commits. Use server-side settings
 | --- | --- |
 | MONID_API_KEY | Workspace key from [Monid](https://app.monid.ai/access/api-keys) |
 | OPENUI_API_KEY | Key for the [OpenUI Gateway](https://www.openui.com/docs/gateway/api/chat-completions) |
-| OPENUI_MODEL | Exact enabled Gateway model identifier with chat completion and streaming support. Compilation and stage generation use this model. The documentation shows `openai/gpt-6.2-sol`. Check availability, token limits and pricing for your account. |
+| OPENUI_MODEL | Exact enabled Gateway model identifier with chat completion and streaming support. Compilation and stage generation use this model. The live test used `google/gemini-4-neon-free`. Check availability, token limits and pricing for your account. |
 | LIVE_MODE_ENABLED | Set to `true` to allow paid generation |
 | MONID_MAX_ESTIMATED_COST_USD | Default 0.10 per mission |
 | MONID_DAILY_BUDGET_USD | Default 1.00 per UTC day across owners |

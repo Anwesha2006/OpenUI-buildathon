@@ -17,7 +17,7 @@ test("practice from investigation to replay", async ({ page: p }) => {
   });
   await p.goto("/");
   await expect(button(p, "Practice mission")).toBeEnabled();
-  await p.screenshot({ animations: "disabled", path: "docs/home.png" });
+  await p.screenshot({ animations: "disabled", path: "test-results/home.png" });
   await button(p, "Practice mission").click();
   await expect(button(p, "Reveal hint")).toBeEnabled();
   await button(p, "Sculpture survey").click();
@@ -26,7 +26,7 @@ test("practice from investigation to replay", async ({ page: p }) => {
   await expect(p.getByText("Pinned evidence · 1")).toBeVisible();
   await p.screenshot({
     animations: "disabled",
-    path: "docs/investigation.png",
+    path: "test-results/investigation.png",
   });
   await button(p, "Reveal hint").click();
   await expect(p.getByText("Hint revealed")).toBeVisible();
@@ -49,7 +49,7 @@ test("practice from investigation to replay", async ({ page: p }) => {
   await expect(p.locator(".report a")).toHaveCount(4);
   await p.screenshot({
     animations: "disabled",
-    path: "docs/debrief.png",
+    path: "test-results/debrief.png",
     fullPage: true,
   });
   await button(p, "Replay in practice").click();
@@ -62,7 +62,10 @@ test("relaxed timeline with keyboard and touch across narrow views", async ({
   await p.setViewportSize({ width: 1280, height: 720 });
   await start(p, "Science Archive", true);
   await expect(p.locator(".time")).toContainText("Relaxed");
-  await p.screenshot({ animations: "disabled", path: "docs/timeline.png" });
+  await p.screenshot({
+    animations: "disabled",
+    path: "test-results/timeline.png",
+  });
   for (const width of [768, 390, 640, 320]) {
     await p.setViewportSize({ width, height: width === 640 ? 360 : 844 });
     expect(
@@ -74,13 +77,13 @@ test("relaxed timeline with keyboard and touch across narrow views", async ({
     if (width === 768)
       await p.screenshot({
         animations: "disabled",
-        path: "docs/tablet.png",
+        path: "test-results/tablet.png",
         fullPage: true,
       });
     if (width === 390)
       await p.screenshot({
         animations: "disabled",
-        path: "docs/mobile.png",
+        path: "test-results/mobile.png",
         fullPage: true,
       });
   }
@@ -158,7 +161,7 @@ test("mobile onboarding and touch", async ({ browser, baseURL }) => {
   await expect(button(p, "Practice mission")).toBeEnabled();
   await p.screenshot({
     animations: "disabled",
-    path: "docs/mobile-home.png",
+    path: "test-results/mobile-home.png",
     fullPage: true,
   });
   expect(

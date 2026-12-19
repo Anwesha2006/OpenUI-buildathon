@@ -210,7 +210,7 @@ function Debrief({
       {r.sources.length > 0 && (
         <h4>
           {s.mode === "live"
-            ? "Live evidence retrieved via Monid"
+            ? "Fictional mission with real excerpts retrieved via Monid"
             : "Saved example evidence"}{" "}
           · {r.sources.length} sources
         </h4>
@@ -232,8 +232,28 @@ function Debrief({
       {s.mode === "live" && (
         <details>
           <summary>Retrieval details</summary>
-          {r.sources[0].retrievedAt} · {r.sources[0].provider}{" "}
-          {r.sources[0].endpoint} · {r.sources[0].runId}
+          {r.sources.map((source) => (
+            <section key={source.id}>
+              <h4>{source.title}</h4>
+              <blockquote>{source.excerpt}</blockquote>
+              <small>
+                {source.retrievedAt} / {source.provider}
+                {source.endpoint} / {source.runId}
+              </small>
+              {source.imageUrl && (
+                <p>
+                  <a
+                    className="source"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    href={source.imageUrl}
+                  >
+                    View publisher image <ExternalLink />
+                  </a>
+                </p>
+              )}
+            </section>
+          ))}
         </details>
       )}
       <div className="buttons">
@@ -381,7 +401,7 @@ export default function Page() {
           const id = new URLSearchParams(location.search).get("mission");
           if (id) {
             try {
-              await load(id, c.signal);
+              await load(id, c.signal, true);
               return;
             } catch {}
           }
@@ -400,8 +420,22 @@ export default function Page() {
       }
     }
   }
-  async function load(id: string, signal: AbortSignal) {
-    await show(await api<View>("missions/" + id, undefined, signal), signal);
+  async function load(id: string, signal: AbortSignal, automatic = false) {
+    const saved = await api<View>("missions/" + id, undefined, signal);
+    if (
+      automatic &&
+      saved.mode === "live" &&
+      (saved.status === "acquiring" ||
+        (!saved.hasUI && ["ready", "playing"].includes(saved.status)))
+    ) {
+      setSession(saved);
+      setRaw("");
+      setError(
+        "Live mission paused. Choose Resume to continue using provider credits.",
+      );
+      return;
+    }
+    await show(saved, signal);
   }
   async function show(v: View, signal: AbortSignal) {
     const path = "missions/" + v.id;
@@ -453,6 +487,7 @@ export default function Page() {
           setChunks((x) => x + 1);
         }
         if (f.done) {
+          if (f.done.fallback) setUiFallback(true);
           v = f.done;
           complete = true;
         }
@@ -570,7 +605,7 @@ export default function Page() {
   async function checkRelay(signal: AbortSignal) {
     setRelayState("connecting");
     setError("");
-    const timer = AbortSignal.timeout(12000);
+    const timer = AbortSignal.timeout(20000);
     const combined = AbortSignal.any([signal, timer]);
     try {
       const res = await fetch("/api/health", {
@@ -601,7 +636,7 @@ export default function Page() {
       else if (panel === "login" || panel === "profile" || panel === "map")
         setModal(h.player ? "profile" : "login");
       const id = new URLSearchParams(location.search).get("mission");
-      if (id) return load(id, signal);
+      if (id) return load(id, signal, true);
     } catch (e) {
       if (signal.aborted) return;
       setRelayState("degraded");
@@ -616,8 +651,14 @@ export default function Page() {
     }
   }
   useEffect(() => {
-    void run((signal) => checkRelay(signal), true);
-    return () => controller.current?.abort();
+    const initial = setTimeout(
+      () => void run((signal) => checkRelay(signal), true),
+      0,
+    );
+    return () => {
+      clearTimeout(initial);
+      controller.current?.abort();
+    };
     // Only reconnect on a fresh page load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -879,7 +920,7 @@ export default function Page() {
                     ? "Storage offline · Retry the relay to play."
                     : health?.live
                       ? "Relay ready · Live uses Monid sources (up to 30 min old)."
-                      : "Relay ready · Live needs API setup; practice is free."}{" "}
+                      : (health?.liveIssue ?? "Practice is free.")}{" "}
               </p>
             </div>
           ) : report ? (

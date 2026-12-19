@@ -8,3 +8,7 @@ playwright-report/
 *.tsbuildinfo
 *.log
 next-env.d.ts
+
+.vercel/
+*.pem
+*.key

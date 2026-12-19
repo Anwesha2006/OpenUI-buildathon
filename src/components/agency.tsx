@@ -138,8 +138,11 @@ export function Account({ health, close, screen, open }: Panel) {
         </div>
         {!health.accounts ? (
           <p>
-            Account services are offline. You can still play free training
-            exercises and practice cases as a guest.
+            {health.authentication === "unavailable"
+              ? "Account storage is unavailable."
+              : "Sign-in is not configured for this site."}{" "}
+            You can still play free training exercises and practice cases as a
+            guest.
           </p>
         ) : (
           <fieldset disabled={busy}>

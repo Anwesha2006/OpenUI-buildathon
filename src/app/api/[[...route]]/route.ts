@@ -1,8 +1,9 @@
+import { services, requireLive, authReady } from "@/lib/server/health";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { command, creation, revision, check, Fault } from "@/lib/contracts";
-import { identify, sameOrigin, sign, enabled } from "@/lib/server/auth";
+import { identify, sameOrigin, sign } from "@/lib/server/auth";
 import {
   describeDatabaseError,
   insert,
@@ -40,24 +41,43 @@ async function handle(req: NextRequest) {
     const guest = identify(req, health || !!user);
     const owner = user ? await accountOwner(user) : guest;
     if (health) {
-      const active = await transaction(
-        async (q) =>
-          (
-            await q(
-              "SELECT state FROM sr_sessions WHERE owner_id=$1 AND (created_at>now()-interval '7 days' OR EXISTS(SELECT 1 FROM sr_profiles WHERE owner_id=$1)) AND state->>'status' IN ('acquiring','ready','playing') ORDER BY created_at DESC LIMIT 1",
-              [owner],
-            )
-          )[0]?.state,
-      );
+      const { active, capped } = await transaction(async (q) => {
+        const [usage] = await q(
+          "SELECT amount FROM sr_limits WHERE bucket=$1",
+          ["live_day:" + new Date().toISOString().slice(0, 10)],
+        );
+        const capped =
+          Number(usage?.amount ?? 0) >=
+          Number(process.env.LIVE_DAILY_MISSION_CAP ?? 50);
+        const active = (
+          await q(
+            "SELECT state FROM sr_sessions WHERE owner_id=$1 AND (created_at>now()-interval '7 days' OR EXISTS(SELECT 1 FROM sr_profiles WHERE owner_id=$1)) AND state->>'status' IN ('acquiring','ready','playing') ORDER BY created_at DESC LIMIT 1",
+            [owner],
+          )
+        )[0]?.state;
+        return { active, capped };
+      });
+      const [availability, accounts] = await Promise.all([
+        services(),
+        authReady(),
+      ]);
       const res = json({
-        live: enabled(),
+        ...availability,
+        ...(capped
+          ? {
+              live: false,
+              liveIssue:
+                "Daily live mission cap reached. Practice is available.",
+            }
+          : {}),
         ...capabilities(),
-        password:
-          capabilities().mail ||
-          (!process.env.VERCEL &&
-            /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(
-              process.env.BETTER_AUTH_URL ?? "",
-            )),
+        accounts,
+        database: "operational",
+        authentication: accounts
+          ? "operational"
+          : capabilities().accounts
+            ? "unavailable"
+            : "unconfigured",
         player: user
           ? await transaction((q) => profile(q, user, owner, guest))
           : undefined,
@@ -112,12 +132,7 @@ async function handle(req: NextRequest) {
         input.mode === "practice" ||
           (!input.replay && input.drill === undefined),
       );
-      if (input.mode === "live" && !enabled())
-        throw new Fault(
-          503,
-          "Live missions need Monid and OpenUI credentials, a model and live mode enabled. You can play a saved practice case now.",
-          "setup",
-        );
+      if (input.mode === "live") await requireLive();
       return json(
         await transaction(async (q) => {
           const prior = (
@@ -241,6 +256,19 @@ async function handle(req: NextRequest) {
       ms: Date.now() - start,
       ...(!isKnown ? { error: describeDatabaseError(e) } : {}),
     });
+    if (area === "health")
+      return NextResponse.json(
+        {
+          ...(await services()),
+          live: false,
+          accounts: false,
+          database: f.code === "storage" ? "unavailable" : "unchecked",
+          authentication: "unavailable",
+          message: f.message,
+          code: f.code,
+        },
+        { status: f.status, headers },
+      );
     return NextResponse.json(
       { requestId, code: f.code, message: f.message, retryable: f.retryable },
       { status: f.status, headers },

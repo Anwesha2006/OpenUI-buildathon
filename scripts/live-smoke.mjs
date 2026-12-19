@@ -1,8 +1,9 @@
 // Explicit opt-in. Uses only the owner-visible game UI and public responses.
-import { chromium, expect } from "@playwright/test";
+import { chromium, expect as baseExpect } from "@playwright/test";
 import { copyFile } from "node:fs/promises";
 if (process.env.RUN_LIVE_SMOKE !== "yes")
   throw Error("Set RUN_LIVE_SMOKE=yes only if ready to pay for two cases.");
+const expect = baseExpect.configure({ timeout: 35000 });
 const baseURL = process.env.TEST_URL || "http://127.0.0.1:3000";
 const browser = await chromium.launchPersistentContext(".local/live-test", {
   channel: "chrome",
@@ -20,7 +21,7 @@ const browser = await chromium.launchPersistentContext(".local/live-test", {
 const page = await browser.newPage();
 const recording = page.video();
 const recordingPath = await recording?.path();
-page.setDefaultTimeout(15000);
+page.setDefaultTimeout(35000);
 page.on("response", async (res) => {
   if (res.url().endsWith("/progress")) {
     const v = await res.json().catch(() => null);
@@ -64,14 +65,15 @@ try {
       if (!done) throw Error(frames.at(-1)?.error ?? "Missing final frame");
       console.log("OpenUI", frames.length, "frames", done.game.puzzle.kind);
       expect(done?.mode).toBe("live");
+      expect(done.fallback).not.toBe(true);
       if (process.env.RESUME_LIVE !== "yes")
         expect(frames.filter((f) => f.delta).length).toBeGreaterThan(3);
       expect(done.game).not.toHaveProperty("keys");
-      await expect(button("Reveal hint")).toBeEnabled({ timeout: 15000 });
+      await expect(button("Reveal hint")).toBeEnabled({ timeout: 35000 });
       return done.game;
     }
     const game = await stage(first);
-    const resumedFinal = game.puzzle.kind === "deduction";
+    const resumedFinal = !["sort", "classify"].includes(game.puzzle.kind);
     console.log(
       theme,
       game.title,
@@ -89,7 +91,10 @@ try {
         .click();
       await expect(page.getByRole("dialog")).toContainText(file.summary);
       await expect(page.getByText("Open original source")).toBeVisible();
-      await button("Close").click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
     }
     async function attach(prompt) {
       const terms = [...prompt.matchAll(/“([^”]+)”/g)].map((m) =>
@@ -229,7 +234,7 @@ try {
     }
     await page.screenshot({
       animations: "disabled",
-      path: "docs/live-" + theme.split(" ")[0].toLowerCase() + ".png",
+      path: ".local/live-" + theme.split(" ")[0].toLowerCase() + ".png",
       fullPage: true,
     });
     cases.push({

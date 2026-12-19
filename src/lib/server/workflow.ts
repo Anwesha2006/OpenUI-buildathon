@@ -1,3 +1,4 @@
+import { noteSearch } from "./health";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { check, Fault, type Frame } from "../contracts";
@@ -59,6 +60,11 @@ export async function progress(owner: string, id: string, r: Request) {
       check(
         !job.runId && !job.started && job.estimate !== undefined && job.input,
       );
+      check(
+        job.estimate <= usd(process.env.MONID_MAX_ESTIMATED_COST_USD, 0.1),
+        "Search exceeds the current mission budget.",
+        503,
+      );
       job.day = new Date().toISOString().slice(0, 10);
       await reserve(
         q,
@@ -88,12 +94,15 @@ export async function progress(owner: string, id: string, r: Request) {
       case "run":
       case "poll":
         phase = await execute(job!);
+        if (phase === "compile") noteSearch();
         break;
       case "compile":
         try {
+          job!.compileAttempts = 1;
           data = await compile(work.theme, job!.sources!, false);
         } catch (e) {
           if (reason(e).code !== "invalid_case") throw e;
+          job!.compileAttempts = 2;
           data = await compile(work.theme, job!.sources!, true);
         }
         data = work.lead ? guidedCase(data, work.lead) : expand(data);

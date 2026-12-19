@@ -215,3 +215,35 @@ it("derives dates from verbatim snippets and rejects invented facts and false ma
   d.files[0].quote += " made up";
   expect(() => grounded(d, sources)).toThrow();
 });
+
+it("prefers nested free offers and never falls through to paid search on a zero budget", async () => {
+  vi.stubEnv("MONID_MAX_ESTIMATED_COST_USD", "0");
+  const offer = {
+    endpoint: "/free/search",
+    price: { type: "PER_CALL", amount: { value: 0, currency: "USD" } },
+  };
+  vi.stubGlobal(
+    "fetch",
+    http({ results: [{ ...endpoint, alternatives: [offer] }] }),
+  );
+  expect(await discover("Science Archive")).toMatchObject({
+    provider: "tinyfish",
+    endpoint: "/free/search",
+  });
+  vi.stubGlobal("fetch", http({ results: [endpoint] }));
+  await expect(discover("Science Archive")).rejects.toThrow(/budget/);
+});
+it("only links same-host publisher photos", () => {
+  const sources = normalize(
+    job(),
+    results.map((item, i) => ({
+      ...item,
+      image_url:
+        i === 0
+          ? "https://science.nasa.gov/image.jpg"
+          : "https://evil.example/image.jpg",
+    })),
+  );
+  expect(sources[0].imageUrl).toBe("https://science.nasa.gov/image.jpg");
+  expect(sources[1].imageUrl).toBeUndefined();
+});

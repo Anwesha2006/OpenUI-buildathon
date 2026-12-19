@@ -24,6 +24,12 @@ async function rows(q: Query, sql: string, args: (string | number)[]) {
 export async function accountOwner(user: User) {
   return transaction(async (q) => {
     const args = [user.id];
+    const known = await rows(
+      q,
+      "SELECT owner_id FROM sr_profiles WHERE user_id=$1",
+      args,
+    );
+    if (known[0]) return known[0].owner_id;
     await q(
       "INSERT INTO sr_profiles(user_id) VALUES($1) ON CONFLICT DO NOTHING",
       args,

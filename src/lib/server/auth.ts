@@ -39,11 +39,31 @@ export function sameOrigin(req: NextRequest) {
     403,
   );
 }
-export function enabled() {
-  return !!(
-    process.env.LIVE_MODE_ENABLED === "true" &&
-    process.env.MONID_API_KEY &&
-    process.env.OPENUI_API_KEY &&
-    process.env.OPENUI_MODEL
+export function liveIssue() {
+  const e = process.env;
+  if (e.LIVE_MODE_ENABLED !== "true")
+    return "Live mode is off. Set LIVE_MODE_ENABLED=true after configuring credentials and budgets.";
+  const missing = ["MONID_API_KEY", "OPENUI_API_KEY", "OPENUI_MODEL"].filter(
+    (k) => !e[k]?.trim(),
   );
+  if (missing.length)
+    return "Configure live credentials and model: " + missing.join(", ") + ".";
+  for (const key of [
+    "MONID_MAX_ESTIMATED_COST_USD",
+    "MONID_DAILY_BUDGET_USD",
+    "LIVE_DAILY_MISSION_CAP",
+  ]) {
+    const n = Number(e[key]);
+    if (
+      e[key] !== undefined &&
+      (!Number.isFinite(n) ||
+        n < 0 ||
+        (key === "LIVE_DAILY_MISSION_CAP" &&
+          (!Number.isSafeInteger(n) || n === 0)))
+    )
+      return "Check " + key + " before starting a live mission.";
+  }
+}
+export function enabled() {
+  return !liveIssue();
 }

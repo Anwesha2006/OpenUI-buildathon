@@ -313,6 +313,16 @@ function Card({ id, link }: { id: string; link: ReactNode }) {
             </div>
           </ScanReveal>
           {file.sourceId && read && link}
+          {read && s.images?.[id] && (
+            <a
+              className="source"
+              href={s.images[id]}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View publisher image <ExternalLink />
+            </a>
+          )}
           <button
             className="primary wide"
             disabled={busy}

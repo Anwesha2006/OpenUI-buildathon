@@ -172,6 +172,15 @@ export async function discover(theme: Setup["theme"]): Promise<Job> {
     limit: 12,
   });
   const matches = (Array.isArray(data.results) ? data.results : [])
+    .flatMap((item) => [
+      item,
+      ...(Array.isArray(item?.alternatives)
+        ? item.alternatives.map((a: unknown) => ({
+            ...(a as object),
+            provider: item.provider,
+          }))
+        : []),
+    ])
     .flatMap((item) => {
       const c = candidate.safeParse(item);
       if (
@@ -366,7 +375,15 @@ export function normalize(job: Job, output: unknown) {
       !unsafe.test(title + excerpt) &&
       !sources.some((s) => s.url === url || s.excerpt === excerpt)
     ) {
+      const image = cleanURL(
+        text(item.imageUrl ?? item.image_url ?? item.image, 601),
+      );
       sources.push({
+        ...(image &&
+        new URL(image).hostname === new URL(url).hostname &&
+        /\.(jpe?g|png|webp)$/i.test(new URL(image).pathname)
+          ? { imageUrl: image }
+          : {}),
         id: "s" + sources.length,
         title,
         url,
@@ -415,6 +432,12 @@ export function readRun(job: Job, res: Awaited<ReturnType<typeof monid>>) {
     throw new Fault(502, "Monid returned an unexpected run identity.");
   job.runId = rid.data;
   job.actual = actualCost(d);
+  if (d.status === "BLOCKED")
+    throw new Fault(
+      402,
+      "Monid blocked this run. Check wallet balance, workspace budget and run cap.",
+      "monid_blocked",
+    );
   if (d.status === "FAILED")
     throw new Fault(502, "The search provider failed.", "failed");
   if (

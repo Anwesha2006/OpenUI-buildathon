@@ -35,6 +35,7 @@ export type Job = {
   query: string;
   input?: Record<string, unknown>;
   estimate?: number;
+  compileAttempts?: number;
   runId?: string;
   started?: number;
   polls?: number;
@@ -220,6 +221,14 @@ export function view(s: Session, now = Date.now()): View {
     chapter: d?.chapter,
     drill: d?.drill,
     links: s.links ?? [],
+    images: d
+      ? Object.fromEntries(
+          availableFiles(s, d).flatMap((f) => {
+            const url = d.sources.find((t) => t.id === f.sourceId)?.imageUrl;
+            return url && opened.includes(f.id) ? [[f.id, url]] : [];
+          }),
+        )
+      : undefined,
     publishers: d
       ? Object.fromEntries(
           availableFiles(s, d).flatMap((f) => {

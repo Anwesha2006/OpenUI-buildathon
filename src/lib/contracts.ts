@@ -103,6 +103,7 @@ export type View = Pick<Setup, "theme" | "difficulty" | "mode"> & {
   feedback: string;
   lead?: Setup["lead"];
   publishers?: Record<string, string>;
+  images?: Record<string, string>;
   note?: string;
   rejected?: string[];
   reception?: number;
@@ -115,6 +116,7 @@ export type Source = {
   title: string;
   url: string;
   excerpt: string;
+  imageUrl?: string;
   provider: string;
   endpoint: string;
   runId: string | null;
