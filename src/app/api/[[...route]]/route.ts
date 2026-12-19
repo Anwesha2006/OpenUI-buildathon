@@ -66,12 +66,14 @@ async function handle(req: NextRequest) {
         ...(capped
           ? {
               live: false,
+              retryAfterMs: undefined,
               liveIssue:
                 "Daily live mission cap reached. Practice is available.",
             }
           : {}),
         ...capabilities(),
         accounts,
+        password: accounts && capabilities().password,
         database: "operational",
         authentication: accounts
           ? "operational"

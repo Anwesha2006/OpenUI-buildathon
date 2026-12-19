@@ -72,6 +72,7 @@ export type Profile = {
 export type Health = {
   live: boolean;
   liveIssue?: string;
+  retryAfterMs?: number;
   authentication?: string;
   active?: string;
   mode?: string;

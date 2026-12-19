@@ -69,24 +69,23 @@ export function capabilities() {
       : null;
   const local =
     !!url && !e.VERCEL && ["localhost", "127.0.0.1"].includes(url.hostname);
-  const password = local || !!(e.RESEND_API_KEY && e.EMAIL_FROM);
+  const accounts = !!(
+    url &&
+    !url.username &&
+    !url.password &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash &&
+    ((local && url.protocol === "http:") ||
+      (url.protocol === "https:" &&
+        (!e.VERCEL || !["localhost", "127.0.0.1"].includes(url.hostname)))) &&
+    e.BETTER_AUTH_URL &&
+    e.BETTER_AUTH_SECRET &&
+    e.BETTER_AUTH_SECRET.length >= 32
+  );
   return {
-    password,
-    accounts: !!(
-      url &&
-      !url.username &&
-      !url.password &&
-      url.pathname === "/" &&
-      !url.search &&
-      !url.hash &&
-      ((local && url.protocol === "http:") ||
-        (url.protocol === "https:" &&
-          (!e.VERCEL || !["localhost", "127.0.0.1"].includes(url.hostname)))) &&
-      (password || (e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET)) &&
-      e.BETTER_AUTH_URL &&
-      e.BETTER_AUTH_SECRET &&
-      e.BETTER_AUTH_SECRET.length >= 32
-    ),
+    accounts,
+    password: accounts,
     mail: !!(e.RESEND_API_KEY && e.EMAIL_FROM),
     google: !!(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET),
   };
@@ -131,7 +130,7 @@ export async function makeAuth() {
     trustedOrigins: [origin.origin],
     logger: { disabled: true },
     emailAndPassword: {
-      enabled: flags.mail || local,
+      enabled: flags.password,
       minPasswordLength: 10,
       maxPasswordLength: 128,
       requireEmailVerification: flags.mail,

@@ -98,7 +98,11 @@ export function actualCost(d: Record<string, unknown>) {
     .safeParse(d.cost);
   if (charge.success) return Math.ceil(charge.data.value * 1e6);
 }
-export async function monid(path: string, body?: unknown) {
+export async function monid(
+  path: string,
+  body?: unknown,
+  timeoutMs = path === "run" ? 18000 : 10000,
+) {
   const errors: Record<number, string> = {
     401: "Monid rejected its key.",
     403: "This Monid workspace is unavailable.",
@@ -115,11 +119,13 @@ export async function monid(path: string, body?: unknown) {
         "Content-Type": "application/json",
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(path === "run" ? 18000 : 10000),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
       redirect: "error",
     });
-    console.info({
+    const log = res.ok ? console.info : console.warn;
+    log({
+      provider: "monid",
       phase: path.split("/")[0],
       status: res.status,
       ms: Date.now() - start,
@@ -153,6 +159,17 @@ export async function monid(path: string, body?: unknown) {
     };
   } catch (e) {
     if (e instanceof Fault) throw e;
+    console.warn({
+      provider: "monid",
+      phase: path.split("/")[0],
+      ms: Date.now() - start,
+      reason:
+        e instanceof Error && e.name === "TimeoutError"
+          ? "timeout"
+          : e instanceof SyntaxError || e instanceof z.ZodError
+            ? "invalid_response"
+            : "network",
+    });
     throw new Fault(
       502,
       "Monid timed out or returned unreadable data.",

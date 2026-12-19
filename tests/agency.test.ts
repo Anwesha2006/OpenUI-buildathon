@@ -15,7 +15,7 @@ import { transaction, type Query, insert, locked } from "../src/lib/server/db";
 import { type Intent, command } from "../src/lib/contracts";
 import { expand } from "../src/lib/server/operation";
 import { fixture } from "../src/lib/server/fixtures";
-import { makeAuth } from "../src/lib/server/identity";
+import { capabilities, makeAuth } from "../src/lib/server/identity";
 const uuid = () => crypto.randomUUID();
 const setup = {
   mode: "story",
@@ -162,6 +162,63 @@ it("migrates twice, recovers saves, awards each case once, persists branches and
     0,
   );
 }, 60000);
+it("supports production password sessions without Google or outbound mail", async () => {
+  const origin = "https://signalroom.example.com";
+  vi.stubEnv("VERCEL", "1");
+  vi.stubEnv("BETTER_AUTH_SECRET", uuid() + uuid());
+  for (const key of [
+    "RESEND_API_KEY",
+    "EMAIL_FROM",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+  ])
+    vi.stubEnv(key, "");
+  vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
+  expect(capabilities().accounts).toBe(false);
+  vi.stubEnv("BETTER_AUTH_URL", origin);
+  expect(capabilities()).toMatchObject({
+    password: true,
+    accounts: true,
+    google: false,
+    mail: false,
+  });
+  const auth = await makeAuth();
+  const email = "prod-" + uuid() + "@example.com",
+    password = uuid();
+  const post = (path: string, body: object, cookie = "") =>
+    auth.handler(
+      new Request(origin + "/api/auth/" + path, {
+        method: "POST",
+        headers: { origin, "content-type": "application/json", cookie },
+        body: JSON.stringify(body),
+      }),
+    );
+  const registered = await post("sign-up/email", {
+    email,
+    password,
+    name: "Tester",
+  });
+  expect(registered.status).toBe(200);
+  const token = (r: Response) =>
+    r.headers
+      .getSetCookie()
+      .find((c) => c.startsWith("__Secure-better-auth.session_token="))
+      ?.split(";")[0] ?? "";
+  const first = token(registered);
+  expect(!!first).toBe(true);
+  expect((await post("sign-out", {}, first)).status).toBe(200);
+  const signed = await post("sign-in/email", { email, password });
+  expect(signed.status).toBe(200);
+  const cookie = token(signed);
+  const headers = new Headers({ cookie });
+  const fresh = await makeAuth();
+  const current = await fresh.api.getSession({ headers });
+  expect(current?.user.email).toBe(email);
+  expect(current?.user.emailVerified).toBe(false);
+  expect((await post("sign-out", {}, cookie)).status).toBe(200);
+  expect(await fresh.api.getSession({ headers })).toBeNull();
+  vi.unstubAllEnvs();
+}, 30000);
 it("verifies email and resets passwords using Better Auth and a test mail transport", async () => {
   const base = "http://localhost:3000";
   vi.stubEnv("BETTER_AUTH_URL", base);

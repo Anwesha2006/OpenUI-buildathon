@@ -276,6 +276,8 @@ function Debrief({
 }
 export default function Page() {
   const [health, setHealth] = useState<Health>();
+  const setupWarning = useRef("");
+  const healthTime = useRef(0);
   const [relayState, setRelayState] = useState<
     "connecting" | "ready" | "degraded"
   >("connecting");
@@ -543,8 +545,27 @@ export default function Page() {
         requestId: crypto.randomUUID(),
       };
       try {
-        await show(await api<View>("missions", setup, signal), signal);
+        const created = await api<View>("missions", setup, signal);
+        await show(created, signal);
       } catch (e) {
+        if (
+          mode === "live" &&
+          !signal.aborted &&
+          e instanceof Fault &&
+          e.code === "setup"
+        ) {
+          setupWarning.current = e.message;
+          healthTime.current = Date.now();
+          setHealth(
+            (old) =>
+              old && {
+                ...old,
+                live: false,
+                liveIssue: e.message,
+                retryAfterMs: e.retryable ? 31000 : undefined,
+              },
+          );
+        }
         if (
           mode === "live" &&
           !signal.aborted &&
@@ -623,6 +644,7 @@ export default function Page() {
       }
       const h: Health = await res.json();
       if (signal.aborted) return;
+      healthTime.current = Date.now();
       setHealth(h);
       setRelayState("ready");
       const params = new URLSearchParams(location.search);
@@ -659,9 +681,63 @@ export default function Page() {
       clearTimeout(initial);
       controller.current?.abort();
     };
-    // Only reconnect on a fresh page load.
+    // Restore URL state only on initial load or an explicit retry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const canRefresh = !!health && !s && !busy && !modal && !map;
+  const retryAfterMs = health?.retryAfterMs;
+  // A background health check must never restore a mission or initiate a paid step.
+  useEffect(() => {
+    if (!canRefresh) return;
+    const abort = new AbortController();
+    let checking = false;
+    const refresh = async () => {
+      if (
+        checking ||
+        controller.current ||
+        document.hidden ||
+        abort.signal.aborted
+      )
+        return;
+      checking = true;
+      try {
+        const next = await api<Health>(
+          "health",
+          undefined,
+          AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
+        );
+        if (abort.signal.aborted || controller.current) return;
+        healthTime.current = Date.now();
+        const warning = setupWarning.current;
+        setError((previous) =>
+          warning && previous === warning ? "" : previous,
+        );
+        setupWarning.current = "";
+        setHealth(next);
+      } catch {
+        // Preserve the current session on a background connection failure.
+      } finally {
+        checking = false;
+      }
+    };
+    const focus = () => {
+      if (Date.now() - healthTime.current > 15000) void refresh();
+    };
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted) void refresh();
+    };
+    window.addEventListener("focus", focus);
+    window.addEventListener("pageshow", restore);
+    window.addEventListener("online", refresh);
+    const timer = retryAfterMs ? setTimeout(refresh, retryAfterMs) : undefined;
+    return () => {
+      abort.abort();
+      clearTimeout(timer);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("online", refresh);
+    };
+  }, [canRefresh, retryAfterMs]);
   const resume = (id: string) => void run((signal) => load(id, signal), true);
   const close = () => {
     setModal("");
@@ -921,6 +997,14 @@ export default function Page() {
                     : health?.live
                       ? "Relay ready · Live uses Monid sources (up to 30 min old)."
                       : (health?.liveIssue ?? "Practice is free.")}{" "}
+                {health && !health.live && !error && (
+                  <button
+                    disabled={busy}
+                    onClick={() => void run((signal) => checkRelay(signal))}
+                  >
+                    Recheck services
+                  </button>
+                )}
               </p>
             </div>
           ) : report ? (

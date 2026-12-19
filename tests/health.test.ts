@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { services, noteGeneration } from "../src/lib/server/health";
+import {
+  services,
+  noteGeneration,
+  noteSearch,
+  requireLive,
+} from "../src/lib/server/health";
 import { liveIssue } from "../src/lib/server/auth";
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -23,13 +28,18 @@ it("separates model listing from authentication, coalesces requests and tracks e
   const [first] = await Promise.all([services(), services()]);
   expect(first).toMatchObject({
     live: true,
-    openui: "configured",
+    openui: "authenticated",
     monid: "authenticated",
   });
-  expect(get).toHaveBeenCalledTimes(2);
-  expect(get.mock.calls.every(([url]) => /models$|balance$/.test(url))).toBe(
-    true,
-  );
+  expect(get).toHaveBeenCalledTimes(3);
+  expect(
+    get.mock.calls.every(([url]) =>
+      /models$|balance$|conversations\?user_id=/.test(url),
+    ),
+  ).toBe(true);
+  noteSearch();
+  expect(await services()).toMatchObject({ live: true, monid: "operational" });
+  await requireLive();
   noteGeneration(402);
   expect(await services()).toMatchObject({
     live: false,
@@ -42,6 +52,32 @@ it("separates model listing from authentication, coalesces requests and tracks e
   });
   noteGeneration(200);
   expect(await services()).toMatchObject({ live: true, openui: "operational" });
+  vi.advanceTimersByTime(61000);
+  get
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ data: [{ id: "example" }] }))
+    .mockResolvedValueOnce(Response.json({ data: [] }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  expect(await services()).toMatchObject({
+    live: false,
+    monid: "unavailable",
+    retryAfterMs: 31000,
+  });
+  await expect(requireLive()).rejects.toThrow(/Monid/);
+  vi.advanceTimersByTime(6000);
+  await requireLive();
+  vi.advanceTimersByTime(61000);
+  get.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  expect(await services()).toMatchObject({ live: false, monid: "forbidden" });
+  vi.advanceTimersByTime(61000);
+  get
+    .mockResolvedValueOnce(Response.json({ balance: { value: 1 } }))
+    .mockResolvedValueOnce(Response.json({ data: [{ id: "example" }] }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  expect(await services()).toMatchObject({
+    live: false,
+    openui: "unauthorized",
+  });
 });
 it("identifies disabled live mode and missing keys without exposing values", () => {
   vi.stubEnv("LIVE_MODE_ENABLED", "false");

@@ -17,7 +17,7 @@ Use the Next.js preset, Node 22.x and npm run build. Set these server-side envir
     MONID_DAILY_BUDGET_USD=0
     LIVE_DAILY_MISSION_CAP=5
 
-Production accounts require at least one complete provider pair. For password registration, verification and resets use a verified sender.
+Password registration and sign-in require DATABASE_URL, BETTER_AUTH_URL, BETTER_AUTH_SECRET and SESSION_SIGNING_SECRET. Use the exact HTTPS origin, without a path. Google and mail are optional. Without mail, addresses are unverified and password resets are unavailable. Enable verification and resets with both of these settings.
 
     RESEND_API_KEY=<resend-api-key>
     EMAIL_FROM=<verified-sender-address>
@@ -34,7 +34,7 @@ Use http://localhost:3000 locally with the same host in the browser. Loopback pa
 1. Review migrations 001 through 003 on a Neon branch before applying to an existing database. Migration 002 repairs double-encoded session JSON. Use npm run migrate with the intended DATABASE_URL in a trusted shell for a new database. The configured Neon database already had all 12 tables, so no remote migration was run.
 2. Set a provider-side OpenUI spending limit. The app limits full cases to two compiler attempts and at most two requests per stage across up to six stages. The Monid limits above permit zero-priced searches only. Explicitly set them because legacy code defaults allow paid calls if omitted. Live starts share a UTC daily cap and have hourly owner and IP limits. Practice and story use stored layouts.
 3. Run npm run typecheck, npm run lint, npm test, npm run build and node --env-file=.env.local scripts/check-client.mjs. Run npm run preview and set TEST_URL=http://127.0.0.1:3217 for npm run e2e against isolated local storage.
-4. After deployment approval, deploy with a Node function duration supporting 90 seconds. Keep /api/* uncached and allow streaming application/x-ndjson without buffering. Keep functions near Neon. Check /api/health on the canonical host. Provider probes are shared for 60 seconds per warm instance. They only read the wallet and model list when live mode is enabled. A configured OpenUI model does not prove key validity. Operational status reflects recent successful calls in that instance. Authentication readiness checks configuration and tables, not mail delivery or an external OAuth handshake.
+4. After deployment approval, deploy with a Node function duration supporting 90 seconds. Keep /api/* uncached and allow streaming application/x-ndjson without buffering. Keep functions near Neon. Check /api/health on the canonical host. Provider probes are shared for 60 seconds per warm instance. When live mode is enabled, checks read the wallet, model list and an isolated conversation listing for key verification. Transient read failures are retried once. An authenticated key does not prove inference is available. Operational status reflects recent successful validated calls in that instance. Authentication readiness checks configuration and tables, not mail delivery or an external OAuth handshake.
 5. Test the selected account provider, reload a saved mission and verify logout. Confirm redirects use the correct origin. Keep LIVE_MODE_ENABLED=false for previews without approved credit use. Changing Vercel variables requires a new deployment.
 
 ## Verification record

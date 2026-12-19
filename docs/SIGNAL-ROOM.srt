@@ -1,0 +1,52 @@
+1
+00:00:00,000 --> 00:00:05,000
+Three clues. One lost signal. Which spacecraft sent it?
+
+2
+00:00:05,000 --> 00:00:08,400
+OpenUI turns three public records into six playable instruments.
+
+3
+00:00:08,400 --> 00:00:11,400
+Monid found a NASA record of a close approach to Neptune.
+
+4
+00:00:11,400 --> 00:00:14,400
+A second record places the same probe near Uranus in 1986.
+
+5
+00:00:14,400 --> 00:00:17,400
+The earliest clue is a visit to Jupiter in 1979.
+
+6
+00:00:17,400 --> 00:00:21,200
+Put the flybys in order, from Jupiter to Neptune.
+
+7
+00:00:21,200 --> 00:00:26,200
+Rebuild the original sentence from its scattered fragments.
+
+8
+00:00:26,200 --> 00:00:32,600
+Add 67 letters to the base frequency. Lock the signal at 420 kHz.
+
+9
+00:00:32,600 --> 00:00:37,600
+Use the first four letters of the ice giant record to unlock the code.
+
+10
+00:00:37,600 --> 00:00:44,400
+Connect the Neptune approach to the Uranus flyby.
+
+11
+00:00:44,400 --> 00:00:50,600
+Choose Voyager 2 and attach both records to prove it.
+
+12
+00:00:50,600 --> 00:00:55,000
+Six stages verified. No hints. A perfect score.
+
+13
+00:00:55,000 --> 00:01:00,000
+Check the original pages, retrieval times and Monid run ID.
+
