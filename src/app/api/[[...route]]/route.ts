@@ -4,6 +4,7 @@ import { z } from "zod";
 import { command, creation, revision, check, Fault } from "@/lib/contracts";
 import { identify, sameOrigin, sign, enabled } from "@/lib/server/auth";
 import {
+  describeDatabaseError,
   insert,
   locked,
   once,
@@ -213,12 +214,14 @@ async function handle(req: NextRequest) {
               "storage",
               true,
             );
+    const isKnown = e instanceof Fault || e instanceof z.ZodError;
     console.warn({
       requestId,
       step: step ?? area,
       code: f.code,
       status: f.status,
       ms: Date.now() - start,
+      ...(!isKnown ? { error: describeDatabaseError(e) } : {}),
     });
     return NextResponse.json(
       { requestId, code: f.code, message: f.message, retryable: f.retryable },

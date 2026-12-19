@@ -1,5 +1,9 @@
 import { identity, capabilities } from "@/lib/server/identity";
-import { reserve, transaction } from "@/lib/server/db";
+import {
+  describeDatabaseError,
+  reserve,
+  transaction,
+} from "@/lib/server/db";
 import { sign } from "@/lib/server/auth";
 import { Fault } from "@/lib/contracts";
 export const runtime = "nodejs";
@@ -28,6 +32,13 @@ async function handle(req: Request) {
     }
     return await (await identity()).handler(req);
   } catch (e) {
+    if (!(e instanceof Fault))
+      console.warn({
+        step: "auth",
+        method: req.method,
+        status: 503,
+        error: describeDatabaseError(e),
+      });
     return Response.json(
       {
         message:

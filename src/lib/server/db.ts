@@ -13,13 +13,71 @@ type DB = {
   transaction: <T>(run: (q: Query) => Promise<T>) => Promise<T>;
 };
 const scope = globalThis as typeof globalThis & { relayDB?: Promise<DB> };
+function redact(value: string) {
+  return value
+    .replace(/postgres(?:ql)?:\/\/\S+/gi, "[REDACTED_DATABASE_URL]")
+    .replace(/(password|token|secret)=([^&\s]+)/gi, "$1=[REDACTED]")
+    .slice(0, 300);
+}
+export function describeDatabaseError(error: unknown) {
+  const err = (
+    error && typeof error === "object"
+      ? (error as Record<string, unknown>)
+      : null
+  );
+  const cause = (
+    err?.cause && typeof err.cause === "object"
+      ? (err.cause as Record<string, unknown>)
+      : null
+  );
+  const src = err?.code || !cause ? err : cause;
+  const pick = (key: string) =>
+    typeof src?.[key] === "string" ? redact(src[key] as string) : undefined;
+  const info: Record<string, string | undefined> = {
+    name: pick("name") ?? typeof error,
+    code: pick("code"),
+    severity: pick("severity"),
+    message:
+      typeof src?.message === "string"
+        ? redact(src.message)
+        : typeof error === "string"
+          ? redact(error)
+          : undefined,
+    detail: pick("detail"),
+    hint: pick("hint"),
+    schema: pick("schema_name"),
+    table: pick("table_name"),
+    column: pick("column_name"),
+    constraint: pick("constraint_name"),
+    routine: pick("routine"),
+  };
+  return Object.fromEntries(
+    Object.entries(info).filter(([, v]) => v !== undefined),
+  );
+}
+function sslOption(url: string) {
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.searchParams.has("sslmode") ||
+      ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname)
+    )
+      return undefined;
+    return process.env.VERCEL ? "require" : undefined;
+  } catch {
+    return undefined;
+  }
+}
 async function connect(): Promise<DB> {
   if (process.env.DATABASE_URL) {
+    const ssl = sslOption(process.env.DATABASE_URL);
     const db = postgres(process.env.DATABASE_URL, {
       prepare: false,
-      max: 4,
+      max: process.env.VERCEL ? 2 : 4,
       idle_timeout: 20,
       connect_timeout: 8,
+      max_lifetime: 300,
+      ...(ssl ? { ssl } : {}),
     });
     return {
       client: db,

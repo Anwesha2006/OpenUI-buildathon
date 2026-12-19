@@ -2,6 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { beforeAll, afterAll, afterEach, it, expect, vi } from "vitest";
 import {
+  describeDatabaseError,
   transaction,
   locked,
   reserve,
@@ -155,4 +156,27 @@ it("streams gateway SSE through the SDK, corrects once and reuses the committed 
   expect(
     JSON.parse(mock.mock.calls[1][1].body).messages[1].content,
   ).not.toMatch(/Rapa Nui|keys|solution/);
+});
+it("sanitizes database error diagnostics without leaking credentials", () => {
+  const err = Object.assign(
+    new Error(
+      'relation "sr_profiles" does not exist at postgresql://user:secret@host/db',
+    ),
+    {
+      name: "PostgresError",
+      code: "42P01",
+      severity: "ERROR",
+      table_name: "sr_profiles",
+      detail: "password=supersecret",
+    },
+  );
+  expect(describeDatabaseError(err)).toEqual({
+    name: "PostgresError",
+    code: "42P01",
+    severity: "ERROR",
+    message:
+      'relation "sr_profiles" does not exist at [REDACTED_DATABASE_URL]',
+    detail: "password=[REDACTED]",
+    table: "sr_profiles",
+  });
 });
