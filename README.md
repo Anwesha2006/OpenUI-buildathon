@@ -8,7 +8,15 @@ An original investigative adventure about the disappearance of Lowwater. [Implem
 
 ## Follow the 02:17 transmission
 
-Choose **Guided demo**, then pick a lead. The choice is immediate. Allow about a minute for play, plus variable provider latency. No account is required. The relay labels authored, generated and fallback boards. **Show source** reveals the actual program behind the controls.
+Choose **Begin Investigation**, then pick a lead. The choice is immediate. Allow about a minute for play, plus variable provider latency. No account is required. The relay labels authored, generated and fallback boards. **Show source** reveals the actual program behind the controls.
+
+### Gameplay transmission
+
+The bundled recording shows **The Long Flyby**, a saved OpenUI practice mission. The inline preview starts at 9.9 seconds to skip the recorded landing screen. **Watch Gameplay** plays the entire clip. When replacing the recording, update the mission label and preview start in `src/components/transmission.tsx`.
+
+Place the same real 16:9 gameplay capture in `public/media/signal-room-demo.webm` and/or `public/media/signal-room-demo.mp4` (H.264 with fast start for broad compatibility). Add a matching frame at `public/media/signal-room-poster.webp`. Restart development or rebuild for production after adding or replacing files. The home page checks for nonempty assets at render time. Without a recording it shows the relay artwork or supplied poster and opens two labeled stills from the guided OpenUI practice tests.
+
+For the recording, follow a live investigation from Monid evidence acquisition through opening a source, interacting with the generated OpenUI board, inspecting **Show source**, and transmitting a finding. Verify the live attribution before recording. Keep credentials and personal information out of frame and include on-screen captions for any narration.
 
 | Trace the carrier | Cross-check records |
 | --- | --- |

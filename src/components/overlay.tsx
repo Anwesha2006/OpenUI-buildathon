@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 export function Overlay({
   title,
@@ -10,7 +10,8 @@ export function Overlay({
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close while the dialog is still connected so the browser restores focus.
+  useLayoutEffect(() => {
     const d = ref.current!;
     d.showModal();
     d.querySelector<HTMLInputElement>("form input")?.focus({

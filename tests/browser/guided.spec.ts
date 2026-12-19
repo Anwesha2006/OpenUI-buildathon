@@ -33,7 +33,7 @@ for (const carrier of [false, true])
         await expect(p.getByRole("dialog").getByRole("link")).toBeVisible();
         await click(/^Close$/);
       };
-      await click(/Guided demo/);
+      await click(/Begin Investigation/);
       await shot("choice");
       await click(carrier ? /Trace the carrier/ : /Cross-check records/);
       await expect(p.locator("#objective")).toBeVisible();

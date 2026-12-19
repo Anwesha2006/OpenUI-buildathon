@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { animate, motion, useInView } from "motion/react";
-import Image from "next/image";
-import { AudioLines, MapPin, Medal } from "lucide-react";
+import { animate, motion } from "motion/react";
+import { MapPin, Medal } from "lucide-react";
 import type { View, Report } from "@/lib/contracts";
 import { coordinates, districts, type Profile } from "@/lib/agency";
 
@@ -17,9 +16,6 @@ export const timing = {
 type Content = { children: ReactNode };
 export function ScreenTransition({ children }: Content) {
   return <div className="screen-in">{children}</div>;
-}
-export function StaggeredReveal({ children }: Content) {
-  return <div className="stagger">{children}</div>;
 }
 export function SignalPulse() {
   return (
@@ -87,102 +83,6 @@ export function EvidenceConnection({
       stroke={verified ? "var(--teal)" : "var(--primary)"}
       strokeWidth="2"
     />
-  );
-}
-export function CinematicOverlay({
-  state,
-  low,
-}: {
-  state: string;
-  low: boolean;
-}) {
-  const root = useRef<HTMLDivElement>(null),
-    visible = useInView(root);
-  const [skip, setSkip] = useState(false);
-  useEffect(() => {
-    const el = root.current!;
-    const paused = () =>
-      el.classList.toggle("paused", document.hidden || !visible);
-    paused();
-    document.addEventListener("visibilitychange", paused);
-    function move(e: PointerEvent) {
-      if (e.pointerType !== "mouse" || document.hidden) return;
-      el.style.setProperty("--dx", (e.clientX / innerWidth - 0.5) * 16 + "px");
-      el.style.setProperty("--dy", (e.clientY / innerHeight - 0.5) * 10 + "px");
-    }
-    if (
-      !low &&
-      visible &&
-      matchMedia("(pointer:fine) and (prefers-reduced-motion:no-preference)")
-        .matches
-    )
-      window.addEventListener("pointermove", move);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      document.removeEventListener("visibilitychange", paused);
-    };
-  }, [low, visible]);
-  useEffect(() => {
-    if (sessionStorage.getItem("sr-boot") || location.search) setSkip(true);
-    const done = setTimeout(() => {
-      sessionStorage.setItem("sr-boot", "1");
-      setSkip(true);
-    }, 2300);
-    return () => clearTimeout(done);
-  }, []);
-  return (
-    <div
-      ref={root}
-      className={"station" + (low ? " basic" : "") + (skip ? " ready" : "")}
-    >
-      <div className="vista">
-        <Image
-          src="/relay.png"
-          alt=""
-          fill
-          sizes="(max-width: 767px) 800px, 100vw"
-          preload
-        />
-      </div>
-      <div className="haze" />
-      <div className="rangefinder" aria-hidden>
-        <i />
-        <i />
-        <i />
-        <b />
-      </div>
-      <div className="intercept">
-        {!skip && !low ? (
-          <>
-            <strong>
-              <AudioLines /> Signal Room
-            </strong>
-            <span>
-              Agency terminal /{" "}
-              {state === "connecting"
-                ? "Acquiring relay"
-                : state === "ready"
-                  ? "Relay ready"
-                  : "Relay unavailable"}
-            </span>
-            <SignalPulse />
-            <button
-              onClick={() => {
-                sessionStorage.setItem("sr-boot", "1");
-                setSkip(true);
-              }}
-            >
-              Skip intro
-            </button>
-          </>
-        ) : (
-          <>
-            <span>Lowwater · 02:17</span>
-            <SignalPulse />
-          </>
-        )}
-      </div>
-    </div>
   );
 }
 export function MissionTransition({

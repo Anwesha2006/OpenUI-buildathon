@@ -1,25 +1,6 @@
 .clock-choice {
   margin-top: 18px;
 }
-.openui-tagline {
-  margin: -10px 0 20px;
-  color: var(--teal);
-  font-size: 14px;
-}
-.inline-link {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  text-decoration: underline;
-  font-weight: 600;
-}
-.inline-link:hover:not(:disabled) {
-  background: none;
-  color: var(--ink);
-}
 .relay-row {
   display: flex;
   align-items: center;
@@ -245,15 +226,6 @@
   .scope path {
     animation: none !important;
   }
-}
-.setup .pitch {
-  margin-bottom: 22px;
-}
-.launch {
-  margin: 0 0 24px;
-}
-.setup .buttons:not(.launch) {
-  margin-top: 12px;
 }
 .header-in .tools button span {
   max-width: 155px;
@@ -511,23 +483,6 @@ dialog[open],
   }
 }
 @media (max-width: 767px) {
-  .home main {
-    padding-top: 112px;
-  }
-  .setup .launch {
-    display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    gap: 6px;
-  }
-  .launch button,
-  .launch button.primary {
-    font-size: 15px;
-    padding: 8px;
-    min-width: 0;
-  }
-  .launch button.primary svg:last-child {
-    display: none;
-  }
   .atlas {
     min-height: 300px;
   }
@@ -574,41 +529,6 @@ dialog[open],
     display: none;
   }
 }
-@media (max-height: 800px) and (min-width: 768px) {
-  .setup .launch {
-    margin: 0 0 16px;
-  }
-  .setup .pitch {
-    margin-bottom: 14px;
-  }
-  .setup h1 {
-    font-size: 74px;
-  }
-  .setup .buttons button {
-    min-height: 48px;
-  }
-  .setup .domains button {
-    min-height: 76px;
-  }
-  .setup fieldset {
-    margin-bottom: 12px;
-  }
-}
-
-.setup .launch {
-  display: grid;
-  grid-template-columns: 1.5fr 1.2fr 1fr;
-  gap: 8px;
-}
-.setup .launch button {
-  padding: 8px;
-  min-width: 0;
-  gap: 6px;
-  font-size: 16px;
-}
-.setup .launch .primary {
-  padding-inline: 12px;
-}
 .setup .relay-row {
   flex-wrap: nowrap;
 }
@@ -626,16 +546,6 @@ dialog[open],
   min-width: 0;
 }
 @media (max-width: 767px) {
-  .setup .launch {
-    grid-template-columns: 1.25fr 1fr;
-  }
-  .setup .launch .primary {
-    grid-column: 1 / -1;
-    font-size: 17px;
-  }
-  .setup .launch .primary svg:last-child {
-    display: block;
-  }
   .openui-toggle kbd,
   .openui-count {
     display: none;

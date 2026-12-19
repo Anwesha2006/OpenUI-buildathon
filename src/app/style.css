@@ -121,15 +121,6 @@ button.primary:hover:not(:disabled) {
   min-height: 100svh;
 }
 .home {
-  background:
-    linear-gradient(
-      90deg,
-      rgba(10, 14, 14, 0.9),
-      rgba(10, 14, 14, 0.72) 33%,
-      rgba(10, 14, 14, 0.14) 65%,
-      transparent
-    ),
-    url(/relay.png) center right/cover no-repeat;
   display: flex;
   flex-direction: column;
 }
@@ -194,12 +185,6 @@ footer,
 .time {
   color: var(--teal);
 }
-.home main {
-  padding: 44px 0 54px;
-}
-.setup {
-  max-width: 565px;
-}
 .kicker {
   color: var(--primary);
   letter-spacing: 0.16em;
@@ -216,25 +201,9 @@ h2 {
   font-weight: 600;
   text-wrap: balance;
 }
-.setup h1 {
-  font-size: clamp(76px, 7.7vw, 117px);
-  font-weight: 700;
-  letter-spacing: -0.014em;
-  margin: 10px 0 16px;
-}
 em {
   font-style: normal;
   color: var(--primary);
-}
-.pitch {
-  max-width: 490px;
-  margin-bottom: 36px;
-  font-size: 19px;
-  color: var(--ink);
-}
-.resume {
-  margin-bottom: 20px;
-  color: var(--teal);
 }
 legend,
 h4 {
@@ -242,9 +211,6 @@ h4 {
 }
 fieldset {
   min-width: 0;
-}
-.setup fieldset {
-  margin-bottom: 22px;
 }
 .domains,
 .modes,
@@ -312,9 +278,6 @@ small,
 .buttons .primary {
   flex: 1.45;
   font-size: 18px;
-}
-.setup .primary svg:last-child {
-  margin-left: auto;
 }
 .sub {
   margin-top: 14px;
@@ -578,19 +541,6 @@ pre {
   .header-in {
     height: 62px;
   }
-  .home main {
-    padding: 24px 0;
-  }
-  .pitch {
-    margin-bottom: 22px;
-  }
-  .setup h1 {
-    margin: 6px 0 10px;
-    font-size: 86px;
-  }
-  .setup fieldset {
-    margin-bottom: 14px;
-  }
   .buttons {
     margin-top: 20px;
   }
@@ -629,15 +579,6 @@ pre {
   .tools {
     gap: 6px;
   }
-  .home {
-    background-position: 70% center;
-  }
-  .home main {
-    width: 92%;
-  }
-  .setup {
-    max-width: 535px;
-  }
   .tabletNotes {
     display: flex;
     margin-bottom: 12px;
@@ -656,20 +597,7 @@ pre {
 }
 @media (max-width: 767px) {
   .home {
-    background:
-      linear-gradient(
-        180deg,
-        transparent 4%,
-        rgb(17 20 20/0.45) 20%,
-        var(--bg) 37%
-      ),
-      url(/relay.png) right top/auto 370px no-repeat,
-      var(--bg);
     display: block;
-  }
-  .home main {
-    padding: 145px 0 28px;
-    width: 90%;
   }
   .header-in {
     height: 60px;
@@ -699,14 +627,6 @@ pre {
   .inside .tools button {
     min-width: 40px;
     padding: 7px;
-  }
-  .setup h1 {
-    font-size: clamp(46px, 14.9vw, 86px);
-    margin: 6px 0 12px;
-  }
-  .pitch {
-    font-size: 16px;
-    margin-bottom: 24px;
   }
   .domains,
   .modes {
@@ -918,17 +838,6 @@ pre {
   }
   .badge {
     padding-left: 14px;
-  }
-  .home {
-    background-position: 74% center;
-    background-image:
-      linear-gradient(
-        90deg,
-        rgba(10, 14, 14, 0.94),
-        rgba(10, 14, 14, 0.76) 47%,
-        transparent
-      ),
-      url(/relay.png);
   }
 }
 @media (min-width: 768px) and (max-width: 1130px) {

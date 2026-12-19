@@ -6,6 +6,7 @@ import "@fontsource/barlow-condensed/latin-700.css";
 import "./style.css";
 import "./agency.css";
 import "./cinema.css";
+import "./transmission.css";
 export const metadata = {
   title: "Signal Room · The Lowwater files",
   description:
