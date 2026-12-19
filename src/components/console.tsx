@@ -1,5 +1,7 @@
 "use client";
 import "@/lib/inspect-local";
+import Image from "next/image";
+import { ScanReveal, DecryptionReveal, timing } from "./cinema";
 import { motion } from "motion/react";
 import { Instrument } from "./instruments";
 import {
@@ -65,6 +67,77 @@ function useRelay() {
   };
   return { ...c, s: c.session, g: c.session.game!, emit };
 }
+function FieldNotes() {
+  const { s, busy, streaming, emit } = useRelay();
+  const [note, change] = useState(s.note ?? "");
+  const dirty = note !== (s.note ?? "");
+  return (
+    <div className="journal">
+      <h4>
+        <label htmlFor="memo">Investigator notes</label>
+      </h4>
+      <textarea
+        id="memo"
+        value={note}
+        maxLength={600}
+        onChange={(e) => change(e.target.value)}
+        placeholder="Names, times, discrepancies…"
+        rows={3}
+      />
+      <button
+        disabled={!dirty || busy || streaming}
+        onClick={() => emit({ action: "SAVE_NOTE", text: note })}
+      >
+        Save notes
+      </button>
+      <small role="status">
+        {dirty
+          ? "Unsaved · Save before changing stages"
+          : s.note
+            ? "Saved with mission"
+            : ""}
+      </small>
+    </div>
+  );
+}
+function RailResize() {
+  const [width, setWidth] = useState(265);
+  const grip = useRef<HTMLDivElement>(null);
+  const update = (n: number) =>
+    setWidth(Math.min(355, Math.max(215, Math.round(n))));
+  useEffect(() => {
+    grip.current
+      ?.closest<HTMLElement>(".board")
+      ?.style.setProperty("--rail", width + "px");
+  }, [width]);
+  return (
+    <div
+      className="handle"
+      ref={grip}
+      tabIndex={0}
+      role="separator"
+      aria-label="Evidence column width"
+      aria-orientation="vertical"
+      aria-valuemin={215}
+      aria-valuemax={355}
+      aria-valuenow={width}
+      onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId))
+          update(
+            e.clientX -
+              e.currentTarget.parentElement!.getBoundingClientRect().left,
+          );
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          update(width + (e.key === "ArrowRight" ? 10 : -10));
+        }
+      }}
+    />
+  );
+}
 function Stack({
   blocks,
   variant,
@@ -106,7 +179,10 @@ function Stack({
       : "split";
   return (
     <div className="board" data-tab={tab} data-variant={layoutVariant}>
-      <aside className="rail">{render(railNodes)}</aside>
+      <aside className="rail">
+        {render(railNodes)}
+        <RailResize />
+      </aside>
       <section className="canvas">{render(canvasNodes)}</section>
       <aside className="notes">
         <h3>
@@ -161,6 +237,7 @@ function Stack({
               .join(" ↔ ")}
           </p>
         ))}
+        <FieldNotes />
         {render(noteHintNodes)}
       </aside>
     </div>
@@ -169,6 +246,7 @@ function Stack({
 function Card({ id, link }: { id: string; link: ReactNode }) {
   const { s, g, emit, busy, streaming } = useRelay();
   const [open, setOpen] = useState(false);
+  const [large, expand] = useState(false);
   const file = g.files.find((f) => f.id === id);
   if (!file) return null;
   const pinned = s.pinned.includes(id),
@@ -176,7 +254,7 @@ function Card({ id, link }: { id: string; link: ReactNode }) {
   return (
     <>
       <button
-        className={"file " + (read ? "read" : "")}
+        className={"file " + (read ? "read" : "") + (pinned ? " filed" : "")}
         disabled={streaming}
         aria-disabled={busy}
         onClick={() => {
@@ -194,19 +272,46 @@ function Card({ id, link }: { id: string; link: ReactNode }) {
       </button>
       {open && (
         <Overlay title={file.title} close={() => setOpen(false)}>
-          <h4>
-            {!file.sourceId
-              ? "Fictional case file"
-              : s.mode === "live"
-                ? "Source excerpt"
-                : "Saved evidence · summary"}
-          </h4>
-          <p className="excerpt">{file.summary}</p>
-          {file.sourceId && (
-            <small>
-              {file.summary.match(/[a-z]/gi)?.length ?? 0} letters · A–Z
-            </small>
-          )}
+          <div className="row doc-tools">
+            <span>FILE / {id.toUpperCase()}</span>
+            <button aria-pressed={large} onClick={() => expand(!large)}>
+              {large ? "Fit document" : "Enlarge document"}
+            </button>
+          </div>
+          <ScanReveal>
+            <div className={large ? "document large" : "document"}>
+              <h4>
+                {!file.sourceId
+                  ? "Fictional case file"
+                  : s.mode === "live"
+                    ? "Source excerpt"
+                    : "Saved evidence · summary"}
+              </h4>
+              {file.photo === "orbit" && (
+                <figure>
+                  <Image
+                    src="/orbit.jpg"
+                    alt="Triangular island and volcanic ridges seen from the International Space Station"
+                    width={1000}
+                    height={1469}
+                    sizes="(max-width:768px) 88vw, 700px"
+                  />
+                  <figcaption>
+                    NASA Johnson Space Center · ISS005-E-15458
+                  </figcaption>
+                </figure>
+              )}
+              <p className="excerpt">{file.summary}</p>
+              {s.publishers?.[id] && (
+                <div className="attribution">{s.publishers[id]}</div>
+              )}
+              {file.sourceId && (
+                <small>
+                  {file.summary.match(/[a-z]/gi)?.length ?? 0} letters · A–Z
+                </small>
+              )}
+            </div>
+          </ScanReveal>
           {file.sourceId && read && link}
           <button
             className="primary wide"
@@ -322,7 +427,9 @@ function Puzzle({ layout }: { layout: string }) {
               return (
                 <motion.li
                   layout="position"
-                  transition={{ duration: 0.2 }}
+                  transition={timing.spring}
+                  className={drag === i ? "dragged" : ""}
+                  onDragEndCapture={() => setDrag(-1)}
                   key={id}
                   draggable
                   onDragStartCapture={() => setDrag(i)}
@@ -454,6 +561,9 @@ function Piece({
           <p className="meter">
             {s.opened.length} of {g.files.length} inspected
           </p>
+          <div className="sr-only" role="status">
+            {s.opened.length} inspected, {s.pinned.length} pinned
+          </div>
           <progress
             aria-label="Inspected evidence"
             value={s.opened.length}
@@ -484,7 +594,7 @@ function Piece({
             </span>
           </h3>
           <h2 tabIndex={-1} id="objective">
-            {g.puzzle.prompt}
+            <DecryptionReveal>{g.puzzle.prompt}</DecryptionReveal>
           </h2>
         </>
       );
@@ -595,7 +705,10 @@ export function Console(props: Props) {
   }
   return (
     <Context.Provider value={{ ...props, tab, setTab }}>
-      <div ref={area}>
+      <div
+        ref={area}
+        className={streaming ? "workspace building" : "workspace"}
+      >
         <div className="openui-bar">
           <span className="openui-meta">
             <Code2 />

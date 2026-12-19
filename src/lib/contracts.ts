@@ -11,7 +11,7 @@ export const creation = z.strictObject({
   chapter: z.int().min(0).max(8).optional(),
   drill: z.int().min(0).max(9).optional(),
   requestId: z.uuid(),
-  lead: z.enum(["carrier","records"]).optional(),
+  lead: z.enum(["carrier", "records"]).optional(),
   replay: z.uuid().optional(),
 });
 export type Setup = z.infer<typeof creation>;
@@ -21,6 +21,7 @@ const selection = z
   .max(6)
   .refine((a) => new Set(a).size === a.length);
 export const intent = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("SAVE_NOTE"), text: z.string().max(600) }),
   z.strictObject({ action: z.enum(["START", "ABANDON", "REQUEST_HINT"]) }),
   z.strictObject({ action: z.enum(["OPEN_EVIDENCE", "PIN_EVIDENCE"]), id }),
   z.strictObject({ action: z.literal("ORGANIZE"), selection }),
@@ -47,6 +48,7 @@ export type FileClue = {
   title: string;
   summary: string;
   sourceId: string;
+  photo?: "orbit";
 };
 export type Choice = { id: string; label: string };
 export type PublicPuzzle = {
@@ -100,6 +102,10 @@ export type View = Pick<Setup, "theme" | "difficulty" | "mode"> & {
   phase: string;
   feedback: string;
   lead?: Setup["lead"];
+  publishers?: Record<string, string>;
+  note?: string;
+  rejected?: string[];
+  reception?: number;
   hasUI: boolean;
   fallback?: boolean;
   trace?: string;
@@ -123,7 +129,13 @@ export type Report = {
   submitted: string[];
   decision?: string;
   ending?: string;
-  award?: { xp: number; badge?: string; rank?: string };
+  award?: {
+    xp: number;
+    badge?: string;
+    rank?: string;
+    next?: string;
+    district?: number;
+  };
   finding?: string;
 };
 export type Frame = {

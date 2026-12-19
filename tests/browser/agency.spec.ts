@@ -32,6 +32,8 @@ test("agency registration, tuning, file recovery and sign-out", async ({
       console.log("HTTP", r.status(), new URL(r.url()).pathname);
   });
   await p.goto("/");
+  // Cold PGlite startup can outlast the shorter per-click timeout.
+  await expect(btn("Story campaign")).toBeEnabled();
   await click("Story campaign");
   await click("Register");
   await shot("register");

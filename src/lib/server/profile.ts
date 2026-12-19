@@ -124,14 +124,23 @@ export async function award(q: Query, owner: string, s: Session) {
     "INSERT INTO sr_rewards(owner_id,reward,mission,xp,badge) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING xp",
     [owner, reward, s.id, xp, badge ?? null],
   );
+  const next = story ? catalogue[c! + 1] : undefined;
   s.award = result.length
     ? {
         xp,
+        next: next?.title,
+        district:
+          next &&
+          !catalogue
+            .slice(0, c! + 1)
+            .some((ch) => ch.district === next.district)
+            ? next.district
+            : undefined,
         badge,
         rank:
           rank(before) !== rank(before + xp) ? rank(before + xp) : undefined,
       }
-    : { xp: 0 };
+    : { xp: 0, next: next?.title };
 }
 const eligible =
   "owner_id=$1 AND created_at>now()-interval '7 days' AND state->>'mode'='practice' AND state->>'status' IN ('ready','playing','won')";

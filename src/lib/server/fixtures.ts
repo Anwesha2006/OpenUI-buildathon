@@ -176,6 +176,7 @@ export function fixture(theme: Setup["theme"]): CaseData {
     title,
     summary,
     sourceId,
+    ...(theme === "Lost Places" && i === 2 ? { photo: "orbit" as const } : {}),
   }));
   const choices = shuffle(config.answers).map((label, i) => ({
     id: "a" + i,

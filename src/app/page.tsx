@@ -35,6 +35,16 @@ import { Overlay } from "@/components/overlay";
 import { Account, City } from "@/components/agency";
 import { drills, type Health } from "@/lib/agency";
 import { Map as MapIcon, UserRound, GraduationCap } from "lucide-react";
+import {
+  CinematicOverlay,
+  AchievementReveal,
+  AnimatedCounter,
+  ScreenTransition,
+  MissionTransition,
+  StaggeredReveal,
+  SignalPulse,
+  timing,
+} from "@/components/cinema";
 import { MotionConfig } from "motion/react";
 const phases: Record<string, string> = {
   discover: "Finding a public search tool",
@@ -155,7 +165,7 @@ function Debrief({
             : "Signal expired"}
         </h1>
         <b>
-          {s.score ?? "Unranked"}
+          {s.score === null ? "Unranked" : <AnimatedCounter value={s.score} />}
           {won && <small> points</small>}
         </b>
       </div>
@@ -168,11 +178,17 @@ function Debrief({
         · {s.wrong} incorrect · {s.hints.length}{" "}
         {s.hints.length === 1 ? "hint" : "hints"}
       </p>
-      {r.award && (
-        <div className="promotion" role="status">
-          +{r.award.xp} XP {r.award.badge && " / " + r.award.badge}{" "}
-          {r.award.rank && " / Promoted to " + r.award.rank}
-        </div>
+      <AchievementReveal r={r} />
+      {s.links.map((pair) => (
+        <p className="good proof" key={pair.join()}>
+          Verified link · {names(pair)}
+        </p>
+      ))}
+      {s.note && (
+        <details>
+          <summary>Investigator notes</summary>
+          <p>{s.note}</p>
+        </details>
       )}
       <h2>{r.answer}</h2>
       <p>{r.reason}</p>
@@ -251,12 +267,15 @@ export default function Page() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [raw, setRaw] = useState("");
   const [chunks, setChunks] = useState(0);
   const [streaming, setStreaming] = useState(false);
   const [uiFallback, setUiFallback] = useState(false);
   const [sound, setSound] = useState(false);
   const [volume, setVolume] = useState(35);
+  const [music, setMusic] = useState(24);
+  const [low, setLow] = useState(false);
   const [map, setMap] = useState(false);
   const [reduce, setReduce] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -269,6 +288,18 @@ export default function Page() {
       const out = (ambience.current = ctx.createGain());
       out.gain.value = 0;
       out.connect(ctx.destination);
+      const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const values = noise.getChannelData(0);
+      for (let i = 0; i < values.length; i++)
+        values[i] = (Math.random() * 2 - 1) * 0.45;
+      const hiss = ctx.createBufferSource(),
+        filter = ctx.createBiquadFilter();
+      hiss.buffer = noise;
+      hiss.loop = true;
+      filter.type = "bandpass";
+      filter.frequency.value = 850;
+      hiss.connect(filter).connect(out);
+      hiss.start();
       for (const f of [55, 82.41, 110, 110.22]) {
         const wave = ctx.createOscillator();
         wave.frequency.value = f;
@@ -281,14 +312,25 @@ export default function Page() {
     tone(!sound);
   }
   useEffect(() => {
-    if (ambience.current && audio.current)
+    function sync() {
+      const ctx = audio.current;
+      if (!ctx || !ambience.current) return;
       ambience.current.gain.setTargetAtTime(
-        sound ? volume * 0.00026 : 0,
-        audio.current.currentTime,
+        sound && !document.hidden ? music * 0.00026 : 0,
+        ctx.currentTime,
         0.08,
       );
-  }, [volume, sound]);
+      if (!sound || document.hidden) void ctx.suspend();
+      else void ctx.resume();
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [music, sound]);
   useEffect(() => {
+    setMounted(true);
+    setLow(localStorage.getItem("sr-basic") === "1");
+    setMusic(Number(localStorage.getItem("sr-music") ?? 24));
     setVolume(Number(localStorage.getItem("sr-volume") ?? 35));
     if (localStorage.getItem("sr-clock") === "relaxed")
       setDifficulty("relaxed");
@@ -419,6 +461,7 @@ export default function Page() {
     if (signal.aborted) return;
     if (!complete)
       throw new Fault(502, "Console stream interrupted. Resume this mission.");
+    if (v.status === "ready") tone(sound, 510);
     if (v.status === "ready")
       v = await api<View>(
         path + "/actions",
@@ -446,7 +489,7 @@ export default function Page() {
     drill?: number,
     lead?: Setup["lead"],
   ) {
-    tone();
+    tone(sound, 430);
     setNotice("");
     void run(async (signal) => {
       const setup = {
@@ -502,14 +545,17 @@ export default function Page() {
   }
   function send(payload: Intent) {
     if (!s) return;
-    if (payload.action !== "DRAFT" && payload.action !== "SUBMIT_PUZZLE")
-      tone();
+
     void run(async (signal) => {
       const v = await api<View>(
         "missions/" + s.id + "/actions",
         { ...rev(s), payload },
         signal,
       );
+      if (v.opened.length > s.opened.length) tone(sound, 740);
+      if (v.pinned.length > s.pinned.length) tone(sound, 490);
+      if (v.stage !== s.stage && s.game?.puzzle.kind === "tune")
+        tone(sound, 660);
       if (v.status === "won" && sound) {
         setTimeout(() => tone(true, 1100), 180);
         setTimeout(() => tone(true, 1320), 360);
@@ -590,10 +636,32 @@ export default function Page() {
   const playing = s && !report;
 
   return (
-    <MotionConfig reducedMotion={reduce ? "always" : "user"}>
+    <MotionConfig reducedMotion={reduce || low ? "always" : "user"}>
       <div
-        className={(s || city ? "inside" : "home") + (reduce ? " reduced" : "")}
+        inert={!mounted}
+        onClickCapture={(e) => {
+          if (
+            sound &&
+            (e.target as HTMLElement).closest("button:not(:disabled)")
+          )
+            tone(true, 295);
+        }}
+        style={
+          {
+            "--quick": timing.quick + "s",
+            "--reveal": timing.reveal + "s",
+            "--scan": timing.scan + "s",
+            "--stagger": timing.stagger + "s",
+            "--ease": "cubic-bezier(" + timing.ease.join(",") + ")",
+          } as React.CSSProperties
+        }
+        className={
+          (s || city ? "inside" : "home") + (reduce || low ? " reduced" : "")
+        }
       >
+        {!s && !city && (
+          <CinematicOverlay state={relayState} low={low || reduce} />
+        )}
         <header>
           <div className="header-in">
             <div className="brand">
@@ -693,110 +761,117 @@ export default function Page() {
             />
           ) : !s ? (
             <div className="setup">
-              <div className="kicker">
-                <span /> Independent intelligence agency
-              </div>
-              <h1>
-                SIGNAL <em>ROOM</em>
-              </h1>
-              <p className="pitch">
-                A district disappeared from the map. At 02:17, someone there
-                called for a train.
-              </p>
-              <p className="openui-tagline">
-                Trace the signal or link the records. <strong>OpenUI</strong>{" "}
-                builds the instrument you need.{" "}
-                <button
-                  type="button"
-                  className="inline-link"
-                  onClick={() => setModal("help")}
-                >
-                  How it works
-                </button>
-              </p>
-              {health?.active && (
-                <button
-                  className="resume"
-                  onClick={() => resume(health.active!)}
-                >
-                  Resume {health.mode} mission <ArrowRight />
-                </button>
-              )}
-              <div className="buttons launch">
-                <button
-                  className="primary"
-                  disabled={!health || busy}
-                  onClick={() => open("demo")}
-                >
-                  <RadioTower />
-                  Guided demo · ~60s
-                  <ArrowRight />
-                </button>
-                <button
-                  disabled={!health || busy}
-                  onClick={() => open(health?.player ? "map" : "login")}
-                >
-                  <MapIcon />
-                  Story campaign
-                </button>
-                <button onClick={() => open("training")} disabled={busy}>
-                  <GraduationCap />
-                  Training
-                </button>
-              </div>
-              <fieldset>
-                <legend>Independent cases</legend>
-                <div className="domains">
-                  {themes.map((name, i) => {
-                    const Icon = [Mountain, Orbit, Landmark][i];
-                    return (
-                      <button
-                        key={name}
-                        aria-pressed={name === theme}
-                        onClick={() => setTheme(name)}
-                      >
-                        <Icon />
-                        {name}
-                        {name === theme && <Check />}
-                      </button>
-                    );
-                  })}
+              <div className="title-block">
+                <div className="kicker">
+                  <span /> Independent intelligence agency
                 </div>
-              </fieldset>
-              <fieldset>
-                <legend>Difficulty</legend>
-                <div className="modes">
-                  {(["standard", "relaxed"] as const).map((mode, i) => (
+                <h1>
+                  <span>SIGNAL</span> <em>ROOM</em>
+                </h1>
+                <p className="pitch">
+                  A district disappeared from the map. At 02:17, someone there
+                  called for a train.
+                </p>
+                <StaggeredReveal>
+                  {health?.active && (
                     <button
-                      key={mode}
-                      aria-pressed={difficulty === mode}
-                      onClick={() => setDifficulty(mode)}
+                      className="resume"
+                      onClick={() => resume(health.active!)}
                     >
-                      {i ? <Eternal /> : <Clock3 />}
-                      {i ? "Relaxed" : "Standard"}
-                      <small>{i ? "No timer" : "5–20 min"}</small>
+                      Resume {health.mode} mission <ArrowRight />
                     </button>
-                  ))}
-                </div>
-              </fieldset>
-              <div className="buttons">
-                <button
-                  className="live-launch"
-                  disabled={busy || !health}
-                  onClick={() => start("live")}
-                >
-                  <RadioTower />
-                  Start live mission
-                  <ArrowRight />
-                </button>
-                <button
-                  disabled={!health || busy}
-                  onClick={() => start("practice")}
-                >
-                  Practice mission
-                </button>
+                  )}
+                  <div className="buttons launch">
+                    <button
+                      className="primary"
+                      disabled={!health || busy}
+                      onClick={() => open("demo")}
+                    >
+                      <RadioTower />
+                      Guided demo <small>~60s</small>
+                      <ArrowRight />
+                    </button>
+                    <button
+                      disabled={!health || busy}
+                      onClick={() => open(health?.player ? "map" : "login")}
+                    >
+                      <MapIcon />
+                      Story campaign
+                    </button>
+                    <button
+                      onClick={() => open("training")}
+                      disabled={!health || busy}
+                    >
+                      <GraduationCap />
+                      Training
+                    </button>
+                  </div>
+                </StaggeredReveal>
+                <p className="openui-tagline">
+                  Trace the carrier or link the records.{" "}
+                  <button
+                    className="inline-link"
+                    onClick={() => setModal("help")}
+                  >
+                    How OpenUI works
+                  </button>
+                </p>
               </div>
-              <p className="sub relay-row">
+              <div className="dispatch">
+                <fieldset>
+                  <legend>Independent cases</legend>
+                  <div className="domains">
+                    {themes.map((name, i) => {
+                      const Icon = [Mountain, Orbit, Landmark][i];
+                      return (
+                        <button
+                          key={name}
+                          aria-pressed={name === theme}
+                          onClick={() => setTheme(name)}
+                        >
+                          <Icon />
+                          {name}
+                          {name === theme && <Check />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>Difficulty</legend>
+                  <div className="modes">
+                    {(["standard", "relaxed"] as const).map((mode, i) => (
+                      <button
+                        key={mode}
+                        aria-pressed={difficulty === mode}
+                        onClick={() => setDifficulty(mode)}
+                      >
+                        {i ? <Eternal /> : <Clock3 />}
+                        {i ? "Relaxed" : "Standard"}
+                        <small>{i ? "No timer" : "5–20 min"}</small>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="buttons">
+                  <button
+                    className="live-launch"
+                    disabled={busy || !health}
+                    onClick={() => start("live")}
+                  >
+                    <RadioTower />
+                    Start live mission
+                    <ArrowRight />
+                  </button>
+                  <button
+                    disabled={!health || busy}
+                    onClick={() => start("practice")}
+                  >
+                    Practice mission
+                  </button>
+                </div>
+              </div>
+              <p className="sub relay-row" role="status">
                 <span className={"relay-dot " + relayState} aria-hidden />
                 {relayState === "connecting"
                   ? "Connecting to the relay…"
@@ -808,14 +883,16 @@ export default function Page() {
               </p>
             </div>
           ) : report ? (
-            <Debrief
-              s={s}
-              r={report}
-              replay={() => start("practice", s)}
-              home={home}
-            />
+            <ScreenTransition>
+              <Debrief
+                s={s}
+                r={report}
+                replay={() => start("practice", s)}
+                home={home}
+              />
+            </ScreenTransition>
           ) : (
-            <>
+            <ScreenTransition key={s.id}>
               <div className="mission row">
                 <div>
                   <div className="kicker">
@@ -838,18 +915,25 @@ export default function Page() {
                   {s.status === "acquiring" ? "Cancel" : "Abandon"}
                 </button>
               </div>
-              {s.game &&
-                s.stage === 0 &&
-                s.status === "playing" &&
-                (s.mode === "story" || s.drill === 0) && (
-                  <p className="intro">{s.game.brief}</p>
-                )}
+              {s.game && (
+                <MissionTransition
+                  key={s.stage}
+                  s={s}
+                  player={health?.player}
+                />
+              )}
               {streaming && !error && (
                 <div className="loading" role="status">
+                  <SignalPulse />
                   {s.mode === "live" &&
                     ["discover", "inspect", "run", "poll"].includes(s.phase) &&
                     "Monid · "}
-                  {phases[s.phase]}…
+                  {s.hasUI
+                    ? "Restoring console"
+                    : s.phase === "console" && s.mode === "live"
+                      ? "Composing OpenUI"
+                      : phases[s.phase]}
+                  … {chunks > 0 && chunks + " frames received"}
                 </div>
               )}
               {!raw && !s.lead && s.status === "acquiring" && (
@@ -867,10 +951,15 @@ export default function Page() {
                       ? "Signal analyzer"
                       : "Evidence graph"}{" "}
                   ·{" "}
-                  {s.game?.brief ??
-                    (s.lead === "carrier"
+                  {s.game
+                    ? s.stage
+                      ? "Review the evidence and send your finding."
+                      : s.lead === "carrier"
+                        ? "Recover the missing record."
+                        : "Verify the two excerpts."
+                    : s.lead === "carrier"
                       ? "Inspect the signal record, then use its letter count to tune the receiver."
-                      : "Open the evidence files and match one quoted phrase to each record.")}
+                      : "Open the evidence files and match one quoted phrase to each record."}
                 </p>
               )}
               {raw && s.game && (
@@ -901,7 +990,7 @@ export default function Page() {
                 {process.env.NODE_ENV === "development" &&
                   " · " + chunks + " stream frames"}
               </footer>
-            </>
+            </ScreenTransition>
           )}
         </main>
         {modal === "demo" && (
@@ -991,7 +1080,7 @@ export default function Page() {
         {modal === "help" && (
           <Overlay title="How to play" close={close}>
             <label>
-              Volume {volume}%{" "}
+              Effects {volume}%{" "}
               <input
                 className="volume"
                 type="range"
@@ -1001,6 +1090,29 @@ export default function Page() {
                   localStorage.setItem("sr-volume", e.target.value);
                 }}
               />
+            </label>
+            <label>
+              Ambience {music}%
+              <input
+                className="volume"
+                type="range"
+                value={music}
+                onChange={(e) => {
+                  setMusic(+e.target.value);
+                  localStorage.setItem("sr-music", e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={low}
+                onChange={() => {
+                  setLow(!low);
+                  localStorage.setItem("sr-basic", low ? "0" : "1");
+                }}
+              />
+              Low graphics · Static background and instruments
             </label>
             <p>
               Standard allows 5 minutes for classic practice, 15 for story and

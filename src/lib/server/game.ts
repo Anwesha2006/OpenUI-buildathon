@@ -47,6 +47,8 @@ export type Session = Pick<Setup, "mode" | "theme" | "difficulty" | "lead"> & {
   revision: number;
   stage: number;
   links?: string[][];
+  note?: string;
+  rejected?: string[];
   decision?: string;
   ending?: string;
   award?: Report["award"];
@@ -218,6 +220,33 @@ export function view(s: Session, now = Date.now()): View {
     chapter: d?.chapter,
     drill: d?.drill,
     links: s.links ?? [],
+    publishers: d
+      ? Object.fromEntries(
+          availableFiles(s, d).flatMap((f) => {
+            const source =
+              opened.includes(f.id) &&
+              d.sources.find((t) => t.id === f.sourceId);
+            return source && URL.canParse(source.url)
+              ? [[f.id, new URL(source.url).hostname]]
+              : [];
+          }),
+        )
+      : undefined,
+    note: s.note,
+    rejected: s.rejected,
+    reception:
+      d?.puzzles[stage].kind === "tune"
+        ? Math.max(
+            8,
+            95 -
+              10 *
+                Math.floor(
+                  Math.abs(
+                    Number(s.draft?.code || 350) - Number(d.keys[stage][0]),
+                  ) / 8,
+                ),
+          )
+        : undefined,
     draft: s.draft,
     lead: s.lead,
     fallback: s.fallbackStages?.includes(stage),
@@ -327,7 +356,9 @@ export function apply(s: Session, c: Command, now: number) {
       409,
     );
     const d = s.data;
-    if (p.action === "OPEN_EVIDENCE" || p.action === "PIN_EVIDENCE") {
+    if (p.action === "SAVE_NOTE") {
+      s.note = p.text;
+    } else if (p.action === "OPEN_EVIDENCE" || p.action === "PIN_EVIDENCE") {
       check(availableFiles(s, d).some((f) => f.id === p.id));
       const list = p.action === "OPEN_EVIDENCE" ? s.opened : s.pinned;
       if (list.includes(p.id)) return;
@@ -388,6 +419,7 @@ export function apply(s: Session, c: Command, now: number) {
             ids.every((id, i) => (order ? key[i] === id : key.includes(id)));
         if (!matches || (final && p.answer !== d.answer)) {
           s.wrong++;
+          if (q.kind === "graph") s.rejected = ids;
           s.feedback = {
             graph:
               "That pair does not prove the relationship. Compare the two records.",
@@ -411,6 +443,7 @@ export function apply(s: Session, c: Command, now: number) {
           }
         } else {
           delete s.draft;
+          delete s.rejected;
           if (q.kind === "graph") (s.links ??= []).push(ids);
           if (q.kind === "decision") {
             s.decision = q.options.find((o) => o.id === ids[0])!.label;
@@ -420,9 +453,11 @@ export function apply(s: Session, c: Command, now: number) {
             s.stage++;
             s.attempts[s.stage] ??= 0;
             s.feedback =
-              q.kind === "graph"
-                ? "Evidence link confirmed"
-                : "Reconstruction verified";
+              q.kind === "tune"
+                ? "Carrier locked · Signal verified"
+                : q.kind === "graph"
+                  ? "Evidence link confirmed"
+                  : "Reconstruction verified";
             if (s.lead) {
               const carrier = s.lead === "carrier";
               const recovered = d.files.find((f) => f.id === d.keys[1][1])!;

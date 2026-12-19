@@ -13,6 +13,9 @@ export function Overlay({
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
+    d.querySelector<HTMLInputElement>("form input")?.focus({
+      preventScroll: true,
+    });
     return () => d.close();
   }, []);
   return (

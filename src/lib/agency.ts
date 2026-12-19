@@ -79,3 +79,12 @@ export type Health = {
   password: boolean;
   player?: Profile;
 };
+
+export const coordinates = [
+  [47, 44],
+  [20, 63],
+  [72, 24],
+  [44, 81],
+  [24, 19],
+  [81, 69],
+];

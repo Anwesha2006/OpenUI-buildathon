@@ -2,6 +2,8 @@
 
 An original investigative adventure about the disappearance of Lowwater. [Implementation report, configuration and deployment](docs/agency.md).
 
+[Cinematic interface, controls, accessibility settings and release checks](docs/cinema.md) · [Desktop](docs/home.png) · [Phone](docs/mobile-home.png) · [Image evidence](docs/inspector.png)
+
 ## Follow the 02:17 transmission
 
 Choose **Guided demo**, then pick a lead. The choice is immediate. Allow about a minute for play, plus variable provider latency. No account is required. The relay labels authored, generated and fallback boards. **Show source** reveals the actual program behind the controls.

@@ -1,5 +1,6 @@
 "use client";
-import { motion } from "motion/react";
+import { InvestigationGraph } from "./plot";
+import { EvidenceConnection } from "./cinema";
 import { type PublicPuzzle, type View } from "@/lib/contracts";
 export function Instrument({
   q,
@@ -18,18 +19,65 @@ export function Instrument({
 }) {
   if (q.kind === "tune") {
     const hz = Number(code || 350);
+    const sampled = Number(s.draft?.code || 350) === hz;
+    const strength = (s.reception ?? 8) / 100;
+    const carrier = (hz - 300) / 399;
     const path = Array.from(
       { length: 361 },
       (_, i) =>
         (i ? "L" : "M") +
         i +
         " " +
-        (55 + 34 * Math.sin((hz * i) / 2350) * Math.cos(i / 100)).toFixed(2),
+        (
+          55 +
+          (13 + 26 * strength) * Math.sin((hz * i) / 2350) * Math.cos(i / 100) +
+          (1 - strength) * 14 * Math.sin(i * hz * 0.034) * Math.cos(i * 13.3)
+        ).toFixed(2),
     ).join(" ");
     return (
       <div className="scope">
         <p>{q.legend}</p>
-        <svg viewBox="0 0 360 110" aria-hidden>
+        <div className="row reception">
+          <span>RX / {sampled ? s.reception + "%" : "Sampling…"}</span>
+          <meter
+            min="0"
+            max="100"
+            aria-label="Last measured signal strength"
+            value={s.reception ?? 0}
+          />
+        </div>
+        <svg
+          className="wave"
+          viewBox="0 0 360 110"
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          <g fill="currentColor" opacity=".42">
+            {Array.from({ length: 90 }, (_, i) => {
+              const delta = i / 89 - carrier;
+              const height =
+                3 +
+                (1 - strength) * 12 * Math.abs(Math.sin(i * hz)) +
+                (22 + 35 * strength) * Math.exp(-delta * delta * 350);
+              return (
+                <rect
+                  key={i}
+                  x={i * 4}
+                  y={110 - height}
+                  width="2.6"
+                  height={height}
+                />
+              );
+            })}
+          </g>
+          <line
+            x1={carrier * 360}
+            x2={carrier * 360}
+            y1="0"
+            y2="110"
+            stroke="var(--primary)"
+            strokeDasharray="2 4"
+          />
           <path d={path} fill="none" stroke="currentColor" />
         </svg>
         <div className="row">
@@ -50,6 +98,13 @@ export function Instrument({
           >
             +
           </button>
+        </div>
+        <div className="row scale">
+          <span>300</span>
+          <span>400</span>
+          <span>500</span>
+          <span>600</span>
+          <span>699</span>
         </div>
         <input
           type="range"
@@ -80,8 +135,9 @@ export function Instrument({
         </label>
       </div>
     );
-  const graph = q.kind === "graph",
-    route = q.kind === "route";
+  if (q.kind === "graph")
+    return <InvestigationGraph q={q} s={s} ids={ids} select={select} />;
+  const route = q.kind === "route";
   const label = (id: string) => q.options.find((o) => o.id === id)?.label;
   const pos = (i: number) => [
     50 + 36 * Math.sin((2 * Math.PI * i) / q.options.length),
@@ -121,11 +177,7 @@ export function Instrument({
             .join("   /   ")}
         </p>
       )}
-      {graph && (
-        <p>
-          Inspect two files in Evidence, then select their nodes to draw a link.
-        </p>
-      )}
+
       <div className="network">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {q.edges?.map((edge) => (
@@ -137,15 +189,7 @@ export function Instrument({
               fill="none"
             />
           ))}
-          <motion.polyline
-            key={ids.join()}
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: 1 }}
-            points={points(ids)}
-            fill="none"
-            stroke="var(--primary)"
-            strokeWidth={1}
-          />
+          <EvidenceConnection key={ids.join()} points={points(ids)} />
         </svg>
         {q.options.map((o, i) => {
           const [x, y] = pos(i),
@@ -154,15 +198,13 @@ export function Instrument({
             !route ||
             !ids.length ||
             q.edges?.includes(ids.at(-1)!.slice(1) + "-" + i);
-          const locked = graph && !s.opened.includes(o.id);
+
           return (
             <button
               type="button"
               style={{ left: x + "%", top: y + "%" }}
               key={o.id}
-              disabled={
-                index < 0 && (locked || !allowed || ids.length >= q.count)
-              }
+              disabled={index < 0 && (!allowed || ids.length >= q.count)}
               aria-pressed={index >= 0}
               onClick={() =>
                 select(
@@ -183,11 +225,7 @@ export function Instrument({
       <div className="row">
         <small>
           {ids.length}/{q.count} ·{" "}
-          {ids.length
-            ? ids.map(label).join(graph ? " ↔ " : " → ")
-            : graph
-              ? "Choose two records"
-              : "Select a starting point"}
+          {ids.length ? ids.map(label).join(" → ") : "Select a starting point"}
         </small>
         <button type="button" disabled={!ids.length} onClick={() => select([])}>
           Clear

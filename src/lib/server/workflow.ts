@@ -187,13 +187,12 @@ export async function consoleStream(owner: string, id: string, r: Request) {
     gate(s, r);
     const game = view(s).game!;
     if (!s.ui[s.stage] && s.mode !== "live") {
-      const variant = s.lead
-        ? s.stage
-          ? "evidence-right"
-          : "split"
-        : variants[
-            (s.stage + (s.theme.length % variants.length)) % variants.length
-          ];
+      const variant =
+        s.stage === 0
+          ? "split"
+          : game.puzzle.kind === "deduction"
+            ? "evidence-right"
+            : variants[s.stage % variants.length];
       s.ui[s.stage] = validateUI(savedLayout(game, variant), game);
       s.revision++;
     }

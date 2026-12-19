@@ -1,6 +1,9 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { motion } from "motion/react";
+import { Viewport } from "./plot";
+import { EvidenceConnection, timing } from "./cinema";
+import { Fingerprint } from "lucide-react";
 import {
   ArrowRight,
   Lock,
@@ -11,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   acts,
+  coordinates,
   contacts,
   districts,
   rank,
@@ -26,6 +30,7 @@ type Panel = {
 };
 export function Account({ health, close, screen, open }: Panel) {
   const player = health.player;
+  const [visible, show] = useState(false);
   const [error, fail] = useState("");
   const [note, notify] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,6 +73,11 @@ export function Account({ health, close, screen, open }: Panel) {
         );
         return;
       }
+      notify(
+        login || register
+          ? "Signed in. Opening your case files…"
+          : "Request complete.",
+      );
       location.assign(
         path === "auth/sign-out" || reset
           ? "/"
@@ -94,6 +104,8 @@ export function Account({ health, close, screen, open }: Panel) {
       email = f.get("email"),
       password = f.get("password"),
       name = String(f.get("name")).trim();
+    if (f.has("name") && name.length < 2)
+      return fail("Use at least two non-space characters for the call sign.");
     const callbackURL = location.origin + "/?panel=login";
     if (reset)
       return call("auth/reset-password", {
@@ -119,7 +131,11 @@ export function Account({ health, close, screen, open }: Panel) {
   }
   return (
     <Overlay title={titles[screen]} close={close}>
-      <div className="access">
+      <div className="access" aria-busy={busy}>
+        <div className="credential">
+          <Fingerprint /> Signal Room /{" "}
+          {player ? "Personnel file" : "Agency access"}
+        </div>
         {!health.accounts ? (
           <p>
             Account services are offline. You can still play free training
@@ -236,7 +252,7 @@ export function Account({ health, close, screen, open }: Panel) {
                       <label>
                         Current password
                         <input
-                          type="password"
+                          type={visible ? "text" : "password"}
                           name="current"
                           autoComplete="current-password"
                           required
@@ -247,7 +263,7 @@ export function Account({ health, close, screen, open }: Panel) {
                       <label>
                         {login ? "Password" : "New password · 10+ characters"}
                         <input
-                          type="password"
+                          type={visible ? "text" : "password"}
                           name="password"
                           autoComplete={
                             login ? "current-password" : "new-password"
@@ -257,6 +273,17 @@ export function Account({ health, close, screen, open }: Panel) {
                           required
                         />
                       </label>
+                    )}
+                    {!forgot && (
+                      <button
+                        className="visibility"
+                        type="button"
+                        aria-pressed={visible}
+                        onClick={() => show(!visible)}
+                      >
+                        {visible ? "Hide" : "Show"}{" "}
+                        {change ? "passwords" : "password"}
+                      </button>
                     )}
                     <button className="primary wide">
                       {login
@@ -311,6 +338,7 @@ export function Account({ health, close, screen, open }: Panel) {
             )}
           </fieldset>
         )}
+        {busy && <p role="status">Processing request…</p>}
         {error && (
           <p className="warning" role="alert">
             {error}
@@ -325,14 +353,7 @@ export function Account({ health, close, screen, open }: Panel) {
     </Overlay>
   );
 }
-const coordinates = [
-  [47, 44],
-  [20, 63],
-  [72, 24],
-  [44, 81],
-  [24, 19],
-  [81, 69],
-];
+
 export function City({
   player: p,
   start,
@@ -369,139 +390,181 @@ export function City({
         <button onClick={close}>Home</button>
       </div>
       <div className="mapping">
-        <div className="atlas">
-          <svg viewBox="0 0 800 560" preserveAspectRatio="none" aria-hidden>
-            <defs>
-              <pattern
-                id="blocks"
-                width="86"
-                height="66"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(-23)"
-              >
-                <path
-                  fill="var(--raised)"
-                  stroke="var(--line)"
-                  d="M3 3h30v22H3z M3 30h30v30H3z M39 3h42v57H39z"
-                />
-                <path stroke="var(--line)" fill="none" d="M45 9h30v28H45z" />
-              </pattern>
-            </defs>
-            <rect width="800" height="560" fill="url(#blocks)" opacity=".55" />
-            <g stroke="var(--line)" fill="var(--bg)">
-              <path d="M0 0H250L143 86 22 90 0 139ZM800 560H420L641 443 704 466 800 395Z" />
-              {Array.from({ length: 9 }, (_, i) => (
-                <path
-                  key={i}
-                  transform={"translate(" + -i * 12 + "," + -i * 6 + ")"}
-                  d="M0 0H250L143 86 22 90 0 139Z"
-                  fill="none"
-                />
-              ))}
-              <g transform="rotate(18 570 150)">
-                <path d="M440 60H715V194H440Z" />
-                {Array.from({ length: 12 }, (_, i) => (
+        <Viewport name="Lowwater map">
+          <div className="atlas">
+            <svg viewBox="0 0 800 560" preserveAspectRatio="none" aria-hidden>
+              <defs>
+                <pattern
+                  id="blocks"
+                  width="86"
+                  height="66"
+                  patternUnits="userSpaceOnUse"
+                  patternTransform="rotate(-23)"
+                >
+                  <path
+                    fill="var(--raised)"
+                    stroke="var(--line)"
+                    d="M3 3h30v22H3z M3 30h30v30H3z M39 3h42v57H39z"
+                  />
+                  <path stroke="var(--line)" fill="none" d="M45 9h30v28H45z" />
+                </pattern>
+              </defs>
+              <rect
+                width="800"
+                height="560"
+                fill="url(#blocks)"
+                opacity=".55"
+              />
+              <g stroke="var(--line)" fill="var(--bg)">
+                <path d="M0 0H250L143 86 22 90 0 139ZM800 560H420L641 443 704 466 800 395Z" />
+                {Array.from({ length: 9 }, (_, i) => (
                   <path
                     key={i}
-                    d={"M" + (445 + i * 22) + " 70v115h13V70z"}
-                    fill="var(--raised)"
+                    transform={"translate(" + -i * 12 + "," + -i * 6 + ")"}
+                    d="M0 0H250L143 86 22 90 0 139Z"
+                    fill="none"
                   />
                 ))}
+                <g transform="rotate(18 570 150)">
+                  <path d="M440 60H715V194H440Z" />
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <path
+                      key={i}
+                      d={"M" + (445 + i * 22) + " 70v115h13V70z"}
+                      fill="var(--raised)"
+                    />
+                  ))}
+                </g>
+                <g transform="rotate(-18 185 375)">
+                  <path d="M50 300H266V436H50Z" />
+                  {[0, 1, 2, 3].map((i) => (
+                    <circle
+                      key={i}
+                      cx={80 + 50 * i}
+                      cy={330}
+                      r={20}
+                      fill="var(--raised)"
+                    />
+                  ))}
+                  <path d="M60 370h190v50H60Z" fill="var(--raised)" />
+                </g>
               </g>
-              <g transform="rotate(-18 185 375)">
-                <path d="M50 300H266V436H50Z" />
-                {[0, 1, 2, 3].map((i) => (
+              <g fill="none" stroke="var(--line)">
+                {[77, 90, 108].map((r) => (
+                  <circle key={r} cx={376} cy={246} r={r} strokeWidth="3" />
+                ))}
+              </g>
+              <g stroke="var(--teal)" opacity=".6" fill="none">
+                {[40, 63, 80].map((r) => (
                   <circle
-                    key={i}
-                    cx={80 + 50 * i}
-                    cy={330}
-                    r={20}
-                    fill="var(--raised)"
+                    key={r}
+                    cx={coordinates[zone][0] * 8}
+                    cy={coordinates[zone][1] * 5.6}
+                    r={r}
+                    strokeDasharray="3 6"
                   />
                 ))}
-                <path d="M60 370h190v50H60Z" fill="var(--raised)" />
               </g>
-            </g>
-            <g fill="none" stroke="var(--line)">
-              {[77, 90, 108].map((r) => (
-                <circle key={r} cx={376} cy={246} r={r} strokeWidth="3" />
-              ))}
-            </g>
-            <g stroke="var(--teal)" opacity=".6" fill="none">
-              {[40, 63, 80].map((r) => (
-                <circle
-                  key={r}
-                  cx={coordinates[zone][0] * 8}
-                  cy={coordinates[zone][1] * 5.6}
-                  r={r}
-                  strokeDasharray="3 6"
-                />
-              ))}
-            </g>
-            <path
-              stroke="var(--bg)"
-              strokeWidth="62"
-              fill="none"
-              d="M-20 123L200 245 333 357 507 357 660 266 820 245"
-            />
-            <path
-              stroke="var(--line)"
-              strokeWidth="1"
-              strokeDasharray="6 6"
-              fill="none"
-              d="M-20 123L200 245 333 357 507 357 660 266 820 245"
-            />
-            <g stroke="var(--line)" fill="none" strokeWidth="6">
-              <path d="M0 179H296L384 248 460 248 580 136H800 M160 560V360L376 246 376 0 M192 106L376 246 650 386 800 386 M0 480L354 453 650 386V0" />
-            </g>
-            <motion.polyline
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.85 }}
-              stroke="var(--teal)"
-              strokeWidth="3"
-              fill="none"
-              points={p.chapters
-                .slice(0, p.next + 1)
-                .map((c) => {
-                  const [x, y] = coordinates[c.district];
-                  return x * 8 + "," + y * 5.6;
-                })
-                .join(" ")}
-            />
-          </svg>
-          {districts.map((name, i) => (
-            <button
-              key={name}
-              aria-label={name}
-              title={name}
-              aria-pressed={zone === i}
-              className={i === active ? "current" : ""}
-              disabled={!unlocked.has(i)}
-              style={{
-                left: coordinates[i][0] + "%",
-                top: coordinates[i][1] + "%",
-              }}
-              onClick={() => setZone(i)}
-            >
-              {unlocked.has(i) ? <MapPin /> : <Lock />}
-              {
-                [
-                  "Central",
-                  "Industry",
-                  "Market",
-                  "Transit",
-                  "Archive",
-                  "Ghost",
-                ][i]
-              }
-            </button>
-          ))}
-        </div>
+              <path
+                stroke="var(--bg)"
+                strokeWidth="62"
+                fill="none"
+                d="M-20 123L200 245 333 357 507 357 660 266 820 245"
+              />
+              <path
+                stroke="var(--line)"
+                strokeWidth="1"
+                strokeDasharray="6 6"
+                fill="none"
+                d="M-20 123L200 245 333 357 507 357 660 266 820 245"
+              />
+              <g stroke="var(--line)" fill="none" strokeWidth="6">
+                <path d="M0 179H296L384 248 460 248 580 136H800 M160 560V360L376 246 376 0 M192 106L376 246 650 386 800 386 M0 480L354 453 650 386V0" />
+              </g>
+              <g
+                className="district-lines"
+                fill="none"
+                stroke="var(--teal)"
+                opacity=".4"
+                strokeDasharray="7 6"
+              >
+                <path d="M0 146L200 245 299 174 283 0 M299 174L457 193 490 0 M200 245L292 377 230 560 M457 193L507 357 610 560 M507 357L800 245" />
+              </g>
+              <g
+                fill="var(--muted)"
+                fontFamily="monospace"
+                fontSize="14"
+                letterSpacing="4"
+              >
+                <text x="18" y="130">
+                  N ↑
+                </text>
+                <text x="315" y="364">
+                  TIDAL CUT
+                </text>
+                <text x="532" y="524">
+                  SOUTH BANK
+                </text>
+              </g>
+              <EvidenceConnection
+                verified
+                points={p.chapters
+                  .slice(0, p.next + 1)
+                  .map((c) => {
+                    const [x, y] = coordinates[c.district];
+                    return x * 8 + "," + y * 5.6;
+                  })
+                  .join(" ")}
+              />
+            </svg>
+            {districts.map((name, i) => (
+              <button
+                key={name}
+                aria-label={name}
+                title={name}
+                aria-pressed={zone === i}
+                className={
+                  next && i === active
+                    ? "current"
+                    : unlocked.has(i)
+                      ? "surveyed"
+                      : ""
+                }
+                disabled={!unlocked.has(i)}
+                style={{
+                  left: coordinates[i][0] + "%",
+                  top: coordinates[i][1] + "%",
+                }}
+                onClick={() => setZone(i)}
+              >
+                {unlocked.has(i) ? (
+                  next && i === active ? (
+                    <MapPin />
+                  ) : (
+                    <Medal />
+                  )
+                ) : (
+                  <Lock />
+                )}
+                {
+                  [
+                    "Central",
+                    "Industry",
+                    "Market",
+                    "Transit",
+                    "Archive",
+                    "Ghost",
+                  ][i]
+                }
+              </button>
+            ))}
+          </div>
+        </Viewport>
         <motion.article
           key={zone}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          initial={{ x: 14 }}
+          animate={{ x: 0 }}
+          transition={timing.spring}
         >
           <h3>
             <RadioTower />
